@@ -60,7 +60,8 @@
         }
         @if (d.CommitCount > d.Commits.Count)
         {
-            <div class="hint">и ещё @Ru.Plural(d.CommitCount - d.Commits.Count, "коммит", "коммита", "коммитов")</div>
+            var remaining = d.CommitCount - d.Commits.Count;
+            <div class="hint">и ещё @remaining @Ru.Plural(remaining, "коммит", "коммита", "коммитов")</div>
         }
     </div>
 }
