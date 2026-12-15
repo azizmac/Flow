@@ -50,6 +50,8 @@ public static class FlowInfrastructureServiceCollectionExtensions
         services.AddScoped<IBoardRepository, BoardRepository>();
         services.AddScoped<IMemoryStore, AiStore>();
         services.AddScoped<ISessionStore, AiStore>();
+        services.AddScoped<ISpecStore, SpecStore>();
+        services.AddScoped<IAiKnowledge, AiKnowledge>();
         services.AddScoped<ISprintRepository, SprintRepository>();
         services.AddScoped<IMilestoneRepository, MilestoneRepository>();
         services.AddScoped<IDashboardRepository, DashboardRepository>();
@@ -91,7 +93,8 @@ public static class FlowInfrastructureServiceCollectionExtensions
 
         services.Configure<RepositoryWorkspaceOptions>(configuration.GetSection(RepositoryWorkspaceOptions.SectionName));
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<RepositoryWorkspaceOptions>>().Value);
-        services.AddSingleton<IRepositoryWorkspaceService, GitRepositoryWorkspaceService>();
+        services.AddSingleton<GitRepositoryWorkspaceService>();
+        services.AddSingleton<IRepositoryWorkspaceService>(service => service.GetRequiredService<GitRepositoryWorkspaceService>());
 
         AddOpenCode(services, configuration);
         AddAttachments(services, configuration);

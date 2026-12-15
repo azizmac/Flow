@@ -33,6 +33,8 @@ public sealed class PrivateProjectApiTests(ApiFixture api)
         using var privateResponse = await owner.PutAsJsonAsync($"/api/boards/{board.Id}/visibility", new SetVisibilityRequest(BoardVisibility.Private));
         Assert.Equal(HttpStatusCode.OK, privateResponse.StatusCode);
         Assert.Equal(BoardVisibility.Private, (await privateResponse.Content.ReadFromJsonAsync<BoardMembersResponse>())!.Visibility);
+        using var development = await owner.GetAsync($"/api/tasks/{task.Id}/development");
+        Assert.Equal(HttpStatusCode.OK, development.StatusCode);
 
         using var createUser = await owner.PostAsJsonAsync("/api/users",
             new CreateUserRequest("ppa.dev", "ppa.dev@example.com", "A", "B", "correct horse battery", UserRole.Developer));
@@ -42,7 +44,8 @@ public sealed class PrivateProjectApiTests(ApiFixture api)
         foreach (var url in new[]
                  {
                      $"/api/boards/{board.Id}", $"/api/tasks/{task.Id}", $"/api/tasks/{task.Id}/comments",
-                     $"/api/tasks/{task.Id}/activity", $"/api/tasks/{task.Id}/attachments", $"/api/boards/{board.Id}/members",
+                     $"/api/tasks/{task.Id}/activity", $"/api/tasks/{task.Id}/development",
+                     $"/api/tasks/{task.Id}/attachments", $"/api/boards/{board.Id}/members",
                      $"/api/boards/{board.Id}/my-access", $"/api/attachments/{attachment.Id}/content", $"/files/{attachment.Id}"
                  })
         {

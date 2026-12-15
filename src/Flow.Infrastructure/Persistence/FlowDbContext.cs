@@ -13,6 +13,9 @@ public sealed class FlowDbContext(DbContextOptions<FlowDbContext> options) : DbC
     public DbSet<AiSession> AiSessions => Set<AiSession>();
     public DbSet<AiMessage> AiMessages => Set<AiMessage>();
     public DbSet<AiSummary> AiSummaries => Set<AiSummary>();
+    public DbSet<AiSpec> AiSpecs => Set<AiSpec>();
+    public DbSet<AiPlan> AiPlans => Set<AiPlan>();
+    public DbSet<AiPlanApplication> AiPlanApplications => Set<AiPlanApplication>();
 
     public DbSet<Status> Statuses => Set<Status>();
 

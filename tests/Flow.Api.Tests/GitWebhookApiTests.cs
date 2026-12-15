@@ -42,12 +42,17 @@ public sealed class GitWebhookApiTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
         using var forged = await anonymous.SendAsync(Hook(repository.Id, "wrong", "h-2"));
         Assert.Equal(HttpStatusCode.Unauthorized, forged.StatusCode);
+        using var unsignedHook = Hook(repository.Id, secret, "h-3");
+        unsignedHook.Headers.Remove("X-Hub-Signature-256");
+        using var unsigned = await anonymous.SendAsync(unsignedHook);
+        Assert.Equal(HttpStatusCode.Unauthorized, unsigned.StatusCode);
         using var unknown = await anonymous.SendAsync(Hook(Guid.NewGuid(), secret, "h-3"));
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
 
         // Под /api вебхука нет: там только Bearer.
         using var underApi = await anonymous.PostAsync($"/api/hooks/git/{repository.Id}", new ByteArrayContent(body));
-        Assert.NotEqual(HttpStatusCode.Accepted, underApi.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, underApi.StatusCode);
+        Assert.Contains(underApi.Headers.WwwAuthenticate, challenge => challenge.Scheme == "Bearer");
 
         using var huge = new HttpRequestMessage(HttpMethod.Post, $"/hooks/git/{repository.Id}") { Content = new ByteArrayContent(new byte[GitWebhookControllerLimit + 1]) };
         using var tooLarge = await anonymous.SendAsync(huge);

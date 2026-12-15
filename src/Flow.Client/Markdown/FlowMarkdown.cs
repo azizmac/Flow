@@ -30,7 +30,8 @@ public static class FlowMarkdown
     /// Размеры картинок-вложений по id (Services/AttachmentSizes). null — как раньше: атрибуты
     /// width/height не пишутся, браузер места под картинку не резервирует.
     /// </param>
-    public static string ToHtml(string? text, Func<Guid, (int Width, int Height)?>? sizes = null, bool forAgentResponse = false)
+    public static string ToHtml(string? text, Func<Guid, (int Width, int Height)?>? sizes = null,
+        bool forAgentResponse = false, bool specSections = false)
     {
         var pipeline = forAgentResponse ? AgentResponsePipeline : Pipeline;
         var document = Markdig.Markdown.Parse(text ?? string.Empty, pipeline);
@@ -48,6 +49,16 @@ public static class FlowMarkdown
 
         if (forAgentResponse)
         {
+            if (specSections)
+            {
+                var section = 0;
+                foreach (var heading in document.Descendants<HeadingBlock>())
+                {
+                    var attributes = heading.GetAttributes();
+                    attributes.Id = $"section-{++section}";
+                    attributes.AddProperty("tabindex", "-1");
+                }
+            }
             foreach (var link in document.Descendants<AutolinkInline>().ToArray())
             {
                 if (link.IsEmail || !IsAgentLinkAllowed(link.Url))

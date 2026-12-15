@@ -120,6 +120,11 @@ window.flow = (function () {
 
         function cancel() { finish(false); }
         window.addEventListener('pointermove', move, options);
+        // После быстрого свайпа Chromium может принять следующее касание за остановку
+        // инерционной прокрутки. Гасим её только для начавшегося сдвига одним пальцем.
+        nav.addEventListener('touchmove', e => {
+            if (dragging && e.touches.length === 1 && e.cancelable) e.preventDefault();
+        }, { signal: listeners.signal, passive: false });
         window.addEventListener('pointerup', e => {
             if (e.pointerId !== down.pointerId) return;
             if (dragging) track(e.clientX);

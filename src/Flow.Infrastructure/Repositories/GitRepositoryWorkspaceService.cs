@@ -42,7 +42,7 @@ internal sealed class GitRepositoryWorkspaceService(
         return await SnapshotSearch.ReadAsync(snapshot, repositories, query, cancellationToken);
     }
 
-    private async Task<string> CreateAnalysisDirectoryAsync(IReadOnlyList<GitRepository> repositories, CancellationToken cancellationToken)
+    internal async Task<string> CreateAnalysisDirectoryAsync(IReadOnlyList<GitRepository> repositories, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repositories);
         if (repositories.Count == 0)

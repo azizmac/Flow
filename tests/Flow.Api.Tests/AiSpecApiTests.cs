@@ -1,0 +1,274 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Flow.Application.Abstractions;
+using Flow.Domain.Entities;
+using Flow.Domain.Entities.Ai;
+using Flow.Domain.Entities.GitIntegration;
+using Flow.Infrastructure.Persistence;
+using Flow.Shared.Contracts.Ai;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using Expected = Flow.Shared.Contracts.Agents.AgentMode;
+
+namespace Flow.Api.Tests;
+
+[Collection(ApiCollection.Name)]
+public sealed class AiSpecApiTests(ApiFixture api)
+{
+    private sealed class Model : IFlowAgentClient
+    {
+        public List<FlowAgentRequest> Calls { get; } = [];
+        public string? Override { get; set; }
+        public Task<OpenCodeAnswer> AskAsync(FlowAgentRequest request, CancellationToken token)
+        {
+            Calls.Add(request);
+            var text = Override ?? (request.Question.StartsWith("Разложи") ? """
+                {"items":[
+                  {"key":"parent","title":"Приём","description":"Доступен оператору","section":2,"type":1},
+                  {"key":"child","title":"Проверка","description":"Уточнить адрес","section":2,"type":3,"parentKey":"parent"},
+                  {"key":"other","title":"Доставка","description":"Рассчитать срок","section":2,"type":3}]}
+                """ : """
+                {"title":"Возврат","sections":[{"heading":"Сценарий","text":"Сохранить номер.","sources":[1]}],"remarks":["Как проверить адрес?"]}
+                """);
+            return Task.FromResult(new OpenCodeAnswer("test", text));
+        }
+    }
+
+    private WebApplicationFactory<Program> Server(Model model, string? root = null) =>
+        api.Factory.WithWebHostBuilder(builder =>
+        {
+            if (root != null) builder.UseSetting("Repositories:WorkspaceRoot", root);
+            builder.UseSetting("OpenCode:SubscriptionProviderId", "cloud");
+            builder.UseSetting("OpenCode:SubscriptionModelId", "large");
+            builder.ConfigureTestServices(services => services.AddSingleton<IFlowAgentClient>(model));
+        });
+
+    private static HttpClient Client(WebApplicationFactory<Program> server, Guid? actor = null)
+    {
+        var client = server.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", ApiFixture.CreateToken(actor ?? ApiFixture.BootstrapId));
+        return client;
+    }
+
+    private async Task Change(Action<FlowDbContext> change)
+    {
+        await using var scope = api.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlowDbContext>();
+        change(db);
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<Board> Project(string key, Action<Board>? configure = null)
+    {
+        var board = Board.Create("Тест", key);
+        var task = board.CreateTask("Возврат", "SOURCE-" + key, rank: "a0");
+        configure?.Invoke(board);
+        await Change(db => db.AddRange(board, task));
+        return board;
+    }
+
+    private static async Task<T> Post<T>(HttpClient client, string path, object request)
+    {
+        using var response = await client.PostAsJsonAsync(path, request);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<T>())!;
+    }
+
+    private const string Specs = "/api/ai/specs";
+    private static async Task<AiSpecResponse> Version(HttpClient client, Guid board, Guid? parent = null)
+    {
+        var draft = await Post<AiDraftResponse>(client, Specs, new AiDraftRequest(board, "Возврат", parent));
+        return await Post<AiSpecResponse>(client, Specs + "/save", new AiSaveRequest(board, draft.DraftToken));
+    }
+
+    [Fact]
+    public async Task Draft_Is_Private_And_Stateless_And_Refinement_Invalidates_Previous_Plan()
+    {
+        var model = new Model();
+        await using var server = Server(model);
+        using var client = Client(server);
+        var board = (await Project("AIVER")).Id;
+        var other = (await Project("AIOUT")).Id;
+        var draft = await Post<AiDraftResponse>(client, Specs, new AiDraftRequest(board, "Возврат"));
+        Assert.Single(draft.Sources);
+        Assert.Contains("SOURCE-AIVER", model.Calls.Single().Question);
+        Assert.DoesNotContain("SOURCE-AIOUT", model.Calls.Single().Question);
+        Assert.Empty((await client.GetFromJsonAsync<AiSpecSummary[]>($"{Specs}?boardId={board}"))!);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync(Specs + "/save", new AiSaveRequest(board, draft.DraftToken + "x"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.PostAsJsonAsync(Specs + "/save", new AiSaveRequest(other, draft.DraftToken))).StatusCode);
+        for (var i = 1; i <= 3; i++)
+        {
+            draft = await Post<AiDraftResponse>(client, Specs, new AiDraftRequest(board, "Уточнить", DraftToken: draft.DraftToken));
+            Assert.Equal(i, draft.Iteration);
+            Assert.Contains("Сохранить номер", model.Calls.Last().Question);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Specs,
+            new AiDraftRequest(board, "Ещё", DraftToken: draft.DraftToken))).StatusCode);
+
+        var save = new AiSaveRequest(board, draft.DraftToken);
+        var first = await Post<AiSpecResponse>(client, Specs + "/save", save);
+        Assert.Equal(first.Id, (await Post<AiSpecResponse>(client, Specs + "/save", save)).Id);
+        var plan = await Post<AiPlanResponse>(client, $"{Specs}/{first.Id}/decompose", new AiPlanRequest(board));
+        var second = await Version(client, board, first.Id);
+        Assert.Equal(2, second.Version);
+        Assert.Equal(first.Id, second.ParentId);
+        Assert.Equal(first.Markdown, (await client.GetFromJsonAsync<AiSpecResponse>($"{Specs}/{first.Id}?boardId={board}"))!.Markdown);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"{Specs}/{first.Id}/apply",
+            new AiApplyRequest(board, 1, plan.PlanId, ["parent"], Guid.NewGuid()))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{Specs}/{first.Id}?boardId={other}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Confirm_Is_Atomic_And_Concurrent_Retries_Reuse_The_Receipt()
+    {
+        await using var server = Server(new Model());
+        using var client = Client(server);
+        var project = await Project("AICON", b => b.AddCustomField("reason", "Причина", CustomFieldType.Text,
+            isRequired: true, taskTypeIds: [b.TaskTypes.Single(t => t.Kind == TaskTypeKind.Task).Id]));
+        var board = project.Id;
+        var spec = await Version(client, board);
+        var path = $"{Specs}/{spec.Id}";
+        var old = await Post<AiPlanResponse>(client, path + "/decompose", new AiPlanRequest(board));
+        var plan = await Post<AiPlanResponse>(client, path + "/decompose", new AiPlanRequest(board));
+        Assert.Contains("Причина", plan.Items[1].RequiredFields);
+        var apply = new AiApplyRequest(board, 1, plan.PlanId, ["child", "parent"], Guid.NewGuid());
+        var url = path + "/apply";
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url, apply with { PlanId = old.PlanId })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(url, apply with { Selected = ["child"] })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(url, apply)).StatusCode);
+
+        await using var scope = api.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlowDbContext>();
+        Assert.Single(await db.TaskItems.Where(t => t.BoardId == board).ToListAsync());
+        Assert.False(await db.AiPlanApplications.AnyAsync(a => a.BoardId == board));
+        Assert.Equal(1, await db.Boards.Where(b => b.Id == board).Select(b => b.NextTaskNumber).SingleAsync());
+        var values = new Dictionary<Guid, JsonElement?> { [project.CustomFields.Single().Id] = JsonSerializer.SerializeToElement("Сбой") };
+        apply = apply with { Values = new Dictionary<string, AiPlanValues> { ["child"] = new(values) } };
+        var results = await Task.WhenAll(Post<AiApplyResponse>(client, url, apply), Post<AiApplyResponse>(client, url, apply));
+        Assert.Equal(results[0].Tasks.ToArray(), results[1].Tasks.ToArray());
+        var tasks = await db.TaskItems.Where(t => t.BoardId == board).OrderBy(t => t.Rank).ToArrayAsync();
+        Assert.Equal(3, tasks.Length);
+        Assert.Equal("AICON-2", tasks[1].Code.Value);
+        Assert.Equal(tasks[1].Id, tasks[2].ParentId);
+        Assert.Contains($"/boards/{board}/specs/{spec.Id}#section-2", tasks[2].Description);
+        Assert.Equal(3, await db.TaskActivities.CountAsync(a => a.TaskId == tasks[1].Id || a.TaskId == tasks[2].Id));
+        Assert.Single(await db.AiPlanApplications.Where(a => a.BoardId == board).ToArrayAsync());
+        Assert.Equal(AiPlanState.Applied, (await db.AiPlans.SingleAsync(p => p.Id == plan.PlanId)).State);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url,
+            apply with { Selected = ["parent"], Values = null })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url,
+            apply with { OperationId = Guid.NewGuid() })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sources_Are_Revision_Checked_And_Local_Material_Never_Reaches_Subscription()
+    {
+        var model = new Model();
+        var root = Directory.CreateTempSubdirectory("flow-specs-");
+        try
+        {
+            await using var server = Server(model, root.FullName);
+            using var client = Client(server);
+            var board = (await Project("AISRC")).Id;
+            var host = GitHostConnection.Create(GitProvider.GitHub, "QA", null, "fake", ApiFixture.BootstrapId);
+            var repo = GitRepository.Create(host.Id, "1", "test/docs", "https://example.org/test/docs", "main", "fake");
+            repo.CompleteSync(new string('f', 40));
+            var checkout = root.CreateSubdirectory(Path.Combine(repo.Id.ToString("N"), repo.LastSyncedCommit!));
+            await File.WriteAllTextAsync(Path.Combine(checkout.CreateSubdirectory("docs").FullName, "flow.md"),
+                "# Возврат\nDOC-LOCAL");
+            await File.WriteAllTextAsync(Path.Combine(checkout.FullName, "other.md"), "# Возврат\nEXCLUDED");
+            await Change(db => db.AddRange(host, repo, GitRepositoryBoard.Create(repo.Id, board, ApiFixture.BootstrapId)));
+            var first = await Version(client, board);
+            Assert.Contains("DOC-LOCAL", model.Calls.Single().Question);
+            Assert.DoesNotContain("EXCLUDED", model.Calls.Single().Question);
+            await Change(db => db.Boards.Single(b => b.Id == board).SetAgentMode(AgentMode.Subscription));
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Specs, new AiDraftRequest(board, "Возврат"))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{Specs}/{first.Id}/decompose",
+                new AiPlanRequest(board, Expected.Subscription))).StatusCode);
+            Assert.Single(model.Calls);
+            var request = new AiDraftRequest(board, "Возврат", ExpectedMode: Expected.Subscription);
+            var draft = await Post<AiDraftResponse>(client, Specs, request);
+            Assert.Equal(AgentMode.Subscription, model.Calls.Last().Mode);
+            Assert.DoesNotContain("DOC-LOCAL", model.Calls.Last().Question);
+            await Change(db => db.TaskItems.Single(t => t.BoardId == board).Rename("Другой заголовок"));
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Specs + "/save",
+                new AiSaveRequest(board, draft.DraftToken))).StatusCode);
+            await Change(db => db.Boards.Single(b => b.Id == board).SetVisibility(BoardVisibility.Private));
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Specs, request)).StatusCode);
+            Assert.Equal(2, model.Calls.Count);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task Revoke_CreateTask_Or_Project_Access_After_Review_Prevents_All_Writes()
+    {
+        await using var server = Server(new Model());
+        var board = (await Project("AIPERM", b => b.SetVisibility(BoardVisibility.Private))).Id;
+        var member = User.Create("ai.spec", "ai.spec@example.com", "QA", "Spec");
+        member.MarkActive();
+        var set = PermissionSet.Create("AI spec tests", null, ProjectRole.Member,
+            [ProjectPermission.RunAgent, ProjectPermission.CreateTask]);
+        await Change(db => db.AddRange(member, set,
+            BoardMember.Create(board, member.Id, set.BaseRole, ApiFixture.BootstrapId, set.Id)));
+        using var author = Client(server, member.Id);
+        using var admin = Client(server);
+        var spec = await Version(author, board);
+        var path = $"{Specs}/{spec.Id}";
+        var plan = await Post<AiPlanResponse>(author, path + "/decompose", new AiPlanRequest(board));
+        var apply = new AiApplyRequest(board, 1, plan.PlanId, ["parent"], Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{path}?boardId={board}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync(path + "/apply", apply)).StatusCode);
+        await Change(db => db.PermissionSets.Single(s => s.Id == set.Id)
+            .Update(set.Name, null, [ProjectPermission.RunAgent]));
+        Assert.Equal(HttpStatusCode.Forbidden, (await author.PostAsJsonAsync(path + "/apply", apply)).StatusCode);
+        await Change(db => db.BoardMembers.Remove(db.BoardMembers.Single(m => m.BoardId == board)));
+        Assert.Equal(HttpStatusCode.NotFound, (await author.PostAsJsonAsync(path + "/apply", apply)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await author.GetAsync($"{path}?boardId={board}")).StatusCode);
+        await using var scope = api.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlowDbContext>();
+        Assert.Single(await db.TaskItems.Where(t => t.BoardId == board).ToListAsync());
+        Assert.False(await db.AiPlanApplications.AnyAsync(a => a.BoardId == board));
+    }
+
+    [Fact]
+    public async Task Model_Text_Cannot_Add_Extra_Section_Anchors()
+    {
+        var model = new Model
+        {
+            Override = """{"title":"Заказ","sections":[{"heading":"Сроки","text":"### Не заголовок","sources":[1]}],"remarks":[]}"""
+        };
+        await using var server = Server(model);
+        using var client = Client(server);
+        var board = (await Project("AIMARK")).Id;
+        var draft = await Post<AiDraftResponse>(client, Specs, new AiDraftRequest(board, "Возврат"));
+        var html = Flow.Client.Markdown.FlowMarkdown.ToHtml(draft.Markdown, forAgentResponse: true, specSections: true);
+        Assert.Contains("section-2", html);
+        Assert.Contains("Не заголовок", html);
+        Assert.DoesNotContain("section-3", html);
+    }
+
+    [Fact]
+    public async Task Unknown_References_And_Invalid_Plan_Items_Cannot_Be_Persisted()
+    {
+        var model = new Model();
+        await using var server = Server(model);
+        using var client = Client(server);
+        var board = (await Project("AIBAD")).Id;
+        var spec = await Version(client, board);
+        model.Override = """{"title":"Test","sections":[{"heading":"X","text":"Y","sources":[42]}],"remarks":[]}""";
+        Assert.Equal(HttpStatusCode.BadGateway, (await client.PostAsJsonAsync(Specs, new AiDraftRequest(board, "Возврат"))).StatusCode);
+        model.Override = """{"items":[{"key":"x","title":"Y","description":"Z","section":2,"type":3,"parentKey":"x"}]}""";
+        Assert.Equal(HttpStatusCode.BadGateway, (await client.PostAsJsonAsync($"{Specs}/{spec.Id}/decompose", new AiPlanRequest(board))).StatusCode);
+        await using var scope = api.CreateScope();
+        Assert.False(await scope.ServiceProvider.GetRequiredService<FlowDbContext>().AiPlans.AnyAsync(p => p.SpecId == spec.Id));
+    }
+}

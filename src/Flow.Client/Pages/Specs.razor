@@ -1,0 +1,176 @@
+@page "/boards/{BoardId:guid}/specs"
+@page "/boards/{BoardId:guid}/specs/{SpecId:guid}"
+@using Flow.Shared.Contracts.Ai
+@implements IDisposable
+@inject IFlowApi Api
+@inject ProjectAccessState Access
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Технические задания · Flow</PageTitle>
+
+<div class="topbar">
+    <div class="topbar-left">
+        <a class="topbar-back" href="@($"tasks?board={BoardId}")" aria-label="К задачам проекта"><Icon Name="arrow-left" Size="18" /></a>
+        <h2>Технические задания</h2>
+    </div>
+</div>
+
+<div class="content">
+    @if (_busy == Work.Load)
+    {
+        <Skeleton Kind="cards" Count="2" />
+    }
+    else if (_board is null || _agent is null)
+    {
+        <div class="empty" role="alert">
+            <div class="empty-title">@_error</div>
+            <DsButton Size="sm" Variant="secondary" OnClick="Load">Повторить</DsButton>
+        </div>
+    }
+    else
+    {
+        <div class="spec-layout">
+            <main class="panel spec-work" aria-label="Техническое задание" aria-busy="@(Busy ? "true" : "false")">
+                <header class="spec-row">
+                    <div>
+                        <div class="spec-note">@_board.Name</div>
+                        <h1 id="spec-top" tabindex="-1">@DocumentLabel</h1>
+                    </div>
+                    @if (Markdown is not null)
+                    {
+                        <a class="spec-download" href="@_download" download="@DownloadName">Скачать Markdown</a>
+                    }
+                </header>
+
+                @if (_error is not null)
+                {
+                    <div role="alert" class="spec-error">@_error</div>
+                }
+                @if (_plan is null && NextVersion is null)
+                {
+                    <AgentModel Settings="_agent" ExternalNotice="@SubscriptionNotice" />
+                }
+
+                @if (_plan is not null)
+                {
+                    <SpecPlan @key="_plan.PlanId" Plan="_plan" Board="_board" OnClose="ClosePlan" />
+                }
+                else if (NextVersion is { } next)
+                {
+                    <p class="spec-note">Это предыдущая версия. <a href="@VersionUrl(next.Id)">Перейти к версии @next.Version</a></p>
+                }
+                else if (!CanGenerate)
+                {
+                    <a href="@($"boards/{BoardId}/repositories")">Настройки OpenCode</a>
+                }
+                else if (_draft is not null)
+                {
+                    <div class="spec-actions">
+                        <DsButton Size="md" Busy="@(_busy == Work.Save)" Disabled="@Busy" OnClick="Save">Сохранить версию</DsButton>
+                        <DsButton Variant="secondary" Disabled="@Busy" OnClick="DiscardDraft">Отменить правки</DsButton>
+                    </div>
+                }
+                else if (_spec is not null && Permissions.CanCreateTask(Access.For(BoardId)))
+                {
+                    <div class="spec-actions">
+                        <DsButton Icon="list" Busy="@(_busy == Work.Plan)" Disabled="@Busy" OnClick="Preview">Предложить задачи</DsButton>
+                        @if (_busy == Work.Plan)
+                        {
+                            <DsButton Variant="secondary" OnClick="Cancel">Остановить</DsButton>
+                        }
+                        else
+                        {
+                            <span class="spec-note">Перед созданием вы выберете задачи.</span>
+                        }
+                    </div>
+                }
+
+                @if (Markdown is not null)
+                {
+                    <article class="desc-box spec-document" aria-label="Текст ТЗ">@_html</article>
+                    @if (Remarks.Count > 0)
+                    {
+                        <section>
+                            <h3>Замечания</h3>
+                            <ul>@foreach (var note in Remarks) { <li>@note</li> }</ul>
+                        </section>
+                    }
+                    <section>
+                        <h3>Источники</h3>
+                        @if (Sources.Count == 0)
+                        {
+                            <p class="spec-note">Подходящих материалов в проекте нет.</p>
+                        }
+                        @for (var index = 0; index < Sources.Count; index++)
+                        {
+                            var source = Sources[index];
+                            <div class="spec-source">
+                                <span>
+                                    <strong>@(index + 1).</strong>
+                                    @if (TaskUrl(source.Url) is { } url)
+                                    {
+                                        <a href="@url" target="_blank" rel="noopener noreferrer">@source.Title</a>
+                                    }
+                                    else
+                                    {
+                                        @source.Title
+                                    }
+                                </span>
+                                <code title="@source.Revision">@source.Revision[..Math.Min(12, source.Revision.Length)]</code>
+                            </div>
+                        }
+                    </section>
+                }
+
+                @if (_plan is null && CanGenerate && NextVersion is null)
+                {
+                    @if (_draft is { Iteration: >= 3 })
+                    {
+                        <p class="spec-note">Выполнены три уточнения. Сохраните версию, чтобы продолжить работу над ней.</p>
+                    }
+                    else
+                    {
+                        <div class="spec-question">
+                            <label for="spec-question">@(Markdown is null ? "Что нужно разработать?" : "Что уточнить в ТЗ?")</label>
+                            <textarea id="spec-question" rows="@(Markdown is null ? 5 : 3)" maxlength="4000" disabled="@Busy"
+                                      @bind="_question" @bind:event="oninput"
+                                      placeholder="@(Markdown is null ? "Опишите цель, участников и ожидаемый результат" : "Укажите, какие требования изменить или дополнить")"></textarea>
+                            <div class="spec-actions">
+                                @if (_busy == Work.Draft)
+                                {
+                                    <DsButton Variant="secondary" OnClick="Cancel">Остановить</DsButton>
+                                }
+                                <DsButton Icon="send" OnClick="Generate" Busy="@(_busy == Work.Draft)"
+                                          Disabled="@(Busy || string.IsNullOrWhiteSpace(_question))">
+                                    @(Markdown is null ? "Создать черновик" : "Уточнить ТЗ")
+                                </DsButton>
+                            </div>
+                        </div>
+                    }
+                }
+            </main>
+
+            <aside aria-label="История версий">
+                <div class="spec-row">
+                    <h3>Мои версии</h3>
+                    @if (_spec is not null)
+                    {
+                        <a class="ds-btn secondary sm" href="@($"boards/{BoardId}/specs")"><Icon Name="plus" Size="15" />Новое ТЗ</a>
+                    }
+                </div>
+                @if (_versions.Count == 0)
+                {
+                    <p class="spec-note">Сохраните черновик, и первая версия появится здесь.</p>
+                }
+                @foreach (var version in _versions)
+                {
+                    <a class="spec-version" href="@VersionUrl(version.Id)" aria-current="@(version.Id == SpecId ? "page" : null)">
+                        <span>@version.Title</span>
+                        <span class="spec-note">Версия @version.Version · @Ru.Date(version.CreatedAt)</span>
+                    </a>
+                }
+            </aside>
+        </div>
+    }
+</div>

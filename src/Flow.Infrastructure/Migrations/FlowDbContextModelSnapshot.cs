@@ -98,6 +98,73 @@ namespace Flow.Infrastructure.Migrations
                     b.ToTable("ai_messages", (string)null);
                 });
 
+            modelBuilder.Entity("Flow.Domain.Entities.Ai.AiPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Items")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SpecId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Template")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SpecId");
+
+                    b.ToTable("ai_plans", (string)null);
+                });
+
+            modelBuilder.Entity("Flow.Domain.Entities.Ai.AiPlanApplication", b =>
+                {
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BoardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("SelectionHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("PlanId");
+
+                    b.HasIndex("BoardId", "OperationId")
+                        .IsUnique();
+
+                    b.ToTable("ai_plan_applications", (string)null);
+                });
+
             modelBuilder.Entity("Flow.Domain.Entities.Ai.AiSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -133,6 +200,67 @@ namespace Flow.Infrastructure.Migrations
                     b.HasIndex("BoardId", "ActorId", "CreatedAt");
 
                     b.ToTable("ai_sessions", (string)null);
+                });
+
+            modelBuilder.Entity("Flow.Domain.Entities.Ai.AiSpec", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BoardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Markdown")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Remarks")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Sources")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Template")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("ParentId");
+
+                    b.HasIndex("DocumentId", "Version")
+                        .IsUnique();
+
+                    b.HasIndex("BoardId", "ActorId", "CreatedAt");
+
+                    b.ToTable("ai_artifacts", (string)null);
                 });
 
             modelBuilder.Entity("Flow.Domain.Entities.Ai.AiSummary", b =>
@@ -1774,6 +1902,24 @@ namespace Flow.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Flow.Domain.Entities.Ai.AiPlan", b =>
+                {
+                    b.HasOne("Flow.Domain.Entities.Ai.AiSpec", null)
+                        .WithMany()
+                        .HasForeignKey("SpecId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Flow.Domain.Entities.Ai.AiPlanApplication", b =>
+                {
+                    b.HasOne("Flow.Domain.Entities.Ai.AiPlan", null)
+                        .WithOne()
+                        .HasForeignKey("Flow.Domain.Entities.Ai.AiPlanApplication", "PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Flow.Domain.Entities.Ai.AiSession", b =>
                 {
                     b.HasOne("Flow.Domain.Entities.User", null)
@@ -1792,6 +1938,26 @@ namespace Flow.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("TaskId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("Flow.Domain.Entities.Ai.AiSpec", b =>
+                {
+                    b.HasOne("Flow.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Flow.Domain.Entities.Board", null)
+                        .WithMany()
+                        .HasForeignKey("BoardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Flow.Domain.Entities.Ai.AiSpec", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Flow.Domain.Entities.Ai.AiSummary", b =>

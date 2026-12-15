@@ -580,6 +580,8 @@
         }
         if (Permissions.CanManageTaskTemplates(access))
             yield return new("copy", "Шаблоны задач", () => _templatesOpen = true);
+        if (Access.Can(board.Id, ProjectPermission.RunAgent))
+            yield return new("file", "Технические задания", () => Nav.NavigateTo($"boards/{board.Id}/specs"));
 
         yield return new("calendar", "Вехи проекта", () => Nav.NavigateTo($"boards/{board.Id}/milestones"));
         if (Permissions.CanManageGit(access))

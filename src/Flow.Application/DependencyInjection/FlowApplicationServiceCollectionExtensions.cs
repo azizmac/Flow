@@ -23,6 +23,7 @@ public static class FlowApplicationServiceCollectionExtensions
         services.AddScoped<IPermissionService, PermissionService>();
         services.AddScoped<ActorResolver>();
         services.AddScoped<Features.Ai.AiAccess>();
+        services.AddScoped<Features.Ai.SpecGenerator>();
         services.AddScoped<IProjectAccess, ProjectAccess>();
         services.AddScoped<MentionResolver>();
         services.AddScoped<Features.GitIntegration.GitAutomation>();

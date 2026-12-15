@@ -1,0 +1,201 @@
+@using System.Text.Json
+@using Flow.Shared.Contracts.Ai
+@implements IDisposable
+@inject IFlowApi Api
+@inject AppState State
+@inject ProjectAccessState Access
+@inject IJSRuntime JS
+
+<section class="spec-plan" aria-labelledby="plan-title">
+    @if (_created is not null)
+    {
+        <h3 id="plan-title" tabindex="-1" role="status">Задачи созданы</h3>
+        @foreach (var task in _created.Tasks)
+        {
+            <a class="created-link" href="@($"tasks/{task.Id}")"><strong>@task.Code</strong> @_items[task.Key].Title</a>
+        }
+        <div><DsButton Variant="secondary" OnClick="OnClose">К версии @Plan.Version</DsButton></div>
+    }
+    else
+    {
+        <h3 id="plan-title">План задач</h3>
+        @if (Plan.Items.Any(item => item.ParentKey is not null))
+        {
+            <p>При выборе подзадачи добавится её родитель. Снимите отметку с родителя, чтобы исключить всю группу.</p>
+        }
+        @foreach (var item in Plan.Items)
+        {
+            var selected = _selected.Contains(item.Key);
+            var values = _values[item.Key];
+            var fields = ScreenLayout.Resolve(Board, item.TypeId, ScreenContext.Create);
+            var required = fields.Where(f => f.Required).ToList();
+            var custom = CustomFieldMeta.ForTask(Board, item.TypeId, null)
+                .Where(f => f.IsRequired || required.Any(field => ScreenLayout.CustomId(field) == f.Id))
+                .Select(f => f.Id).ToList();
+            var locked = _confirmation is not null || _conflict;
+            <div class="plan-row" @key="item.Key">
+                <DsCheckbox Value="selected" ValueChanged="value => Select(item, value)" Label="@item.Title" Disabled="locked" />
+                <div class="plan-detail">
+                    <div class="plan-meta">
+                        @item.TypeName · <a href="@($"boards/{Board.Id}/specs/{Plan.SpecId}#section-{item.SectionNumber}")">@item.Section</a>
+                        @if (item.ParentKey is { } parent)
+                        {
+                            <span> · Родитель «@_items[parent].Title»</span>
+                        }
+                    </div>
+                    <p>@item.Description</p>
+                    @if (item.RequiredFields.Count > 0)
+                    {
+                        <div class="plan-meta">Заполните обязательные поля (@string.Join(", ", item.RequiredFields)).</div>
+                    }
+                    @if (selected && (custom.Count > 0 || required.Count > 0))
+                    {
+                        <div class="meta-grid narrow">
+                            @if (required.Any(f => ScreenLayout.SystemName(f) == "priority"))
+                            {
+                                <div class="meta-k">Приоритет *</div>
+                                <div><PrioritySelect Value="values.Priority" OnChange="p => values.Priority = p" Disabled="locked" /></div>
+                            }
+                            @if (required.Any(f => ScreenLayout.SystemName(f) == "assignee"))
+                            {
+                                <div class="meta-k">Исполнитель *</div>
+                                <div><UserPicker Value="values.AssigneeId" OnlyUserId="OnlyAssignee" OnChange="id => values.AssigneeId = id" Disabled="locked" /></div>
+                            }
+                            <CustomFieldsEditor Board="Board" TypeId="item.TypeId" Values="values.Custom" CanEdit="true" Disabled="locked"
+                                                FieldIds="custom" Required="true" OnChange="c => values.Set(c.FieldId, c.Value)" />
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        @if (_error is not null)
+        {
+            <p class="plan-error" role="alert">@_error</p>
+        }
+        @if (_conflict)
+        {
+            <div><DsButton Variant="secondary" OnClick="OnClose">Закрыть план</DsButton></div>
+        }
+        else if (_confirmation is not null)
+        {
+            <p role="status">Выбрано @_selected.Count из @Plan.Items.Count. Задачи появятся в проекте «@Board.Name» со ссылкой на версию @Plan.Version.</p>
+            <div class="plan-actions">
+                <DsButton Icon="check" OnClick="Apply" Busy="_busy">@(_retry ? "Повторить запрос" : "Создать задачи")</DsButton>
+                @if (!_retry)
+                {
+                    <DsButton Variant="secondary" Disabled="_busy" OnClick="() => _confirmation = null">Изменить выбор</DsButton>
+                }
+                <DsButton Variant="secondary" Disabled="_busy" OnClick="OnClose">@(_retry ? "Закрыть" : "Отмена")</DsButton>
+            </div>
+        }
+        else
+        {
+            <div class="plan-actions">
+                <DsButton Disabled="@(_selected.Count == 0)" OnClick="Review">Подтвердить выбор (@_selected.Count)</DsButton>
+                <DsButton Variant="secondary" OnClick="OnClose">Отмена</DsButton>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public AiPlanResponse Plan { get; set; } = default!;
+    [Parameter, EditorRequired] public BoardResponse Board { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly HashSet<string> _selected = [];
+    private Dictionary<string, AiPlanItem> _items = [];
+    private Dictionary<string, FormValues> _values = [];
+    private AiApplyRequest? _confirmation;
+    private AiApplyResponse? _created;
+    private bool _focusResult;
+    private bool _busy, _conflict, _retry;
+    private string? _error;
+    private Guid? OnlyAssignee => Permissions.CanAssignAnyone(Access.For(Board.Id)) ? null : State.CurrentUserId;
+
+    protected override void OnInitialized()
+    {
+        _items = Plan.Items.ToDictionary(x => x.Key);
+        _values = Plan.Items.ToDictionary(x => x.Key, _ => new FormValues());
+    }
+
+    private void Select(AiPlanItem item, bool selected)
+    {
+        if (_confirmation is not null || _conflict) return;
+        if (selected)
+        {
+            while (_selected.Add(item.Key) && item.ParentKey is { } parent)
+                item = _items[parent];
+        }
+        else if (_selected.Remove(item.Key))
+        {
+            foreach (var child in Plan.Items.Where(i => i.ParentKey == item.Key))
+                Select(child, false);
+        }
+    }
+
+    private void Review()
+    {
+        if (_confirmation is not null || _selected.Count == 0) return;
+        _error = null;
+        var keys = Plan.Items.Select(x => x.Key).Where(_selected.Contains).ToList();
+        var values = keys.Where(key => _values[key].HasValues).ToDictionary(key => key, key => _values[key].Snapshot());
+        _confirmation = new(Board.Id, Plan.Version, Plan.PlanId, keys, Guid.NewGuid(), values);
+    }
+
+    private async Task Apply()
+    {
+        if (_confirmation is null || _busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            // До однозначного ответа повторяем тот же набор с тем же идентификатором операции.
+            var result = await Api.ApplyPlan(Plan.SpecId, _confirmation, _lifetime.Token);
+            if (_lifetime.IsCancellationRequested) return;
+            _created = result.Value;
+            _focusResult = _created is not null;
+            _error = result.Error;
+            _retry = (int)result.Status >= 500;
+            _conflict = result.Conflict || result.NotFound || result.Forbidden || result.Unauthorized;
+            if (!_retry) _confirmation = null;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusResult) return;
+        _focusResult = false;
+        await JS.InvokeVoidAsync("flow.focus", "plan-title");
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    private sealed class FormValues
+    {
+        public Dictionary<Guid, JsonElement> Custom { get; } = [];
+        public TaskPriority Priority { get; set; }
+        public Guid? AssigneeId { get; set; }
+        public bool HasValues => Custom.Count > 0 || Priority != TaskPriority.None || AssigneeId is not null;
+
+        public void Set(Guid id, JsonElement? value)
+        {
+            if (value is { } v) Custom[id] = v;
+            else Custom.Remove(id);
+        }
+
+        public AiPlanValues Snapshot() => new(
+            Custom.ToDictionary(x => x.Key, x => (JsonElement?)x.Value),
+            Priority == TaskPriority.None ? null : Priority, AssigneeId);
+    }
+}

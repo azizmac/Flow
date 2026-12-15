@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using Flow.Shared.Contracts.About;
 using Flow.Shared.Contracts.Agents;
+using Flow.Shared.Contracts.Ai;
 using Flow.Shared.Contracts.Attachments;
 using Flow.Shared.Contracts.Boards;
 using Flow.Shared.Contracts.Search;
@@ -55,6 +56,13 @@ public interface IFlowApi
     Task<ApiResult<AgentSettingsResponse>> UpdateAgentSettings(Guid boardId, UpdateAgentSettingsRequest request, CancellationToken ct = default);
     Task<ApiResult<AgentTestResponse>> AskAgent(AgentTestRequest request, CancellationToken ct = default);
     Task<ApiResult<TaskRequirementsResponse>> ReviewTaskRequirements(TaskRequirementsRequest request, CancellationToken ct = default);
+    // Черновик ТЗ, история версий и подтверждение выбранных задач.
+    Task<ApiResult<AiDraftResponse>> DraftSpec(AiDraftRequest request, CancellationToken ct = default);
+    Task<ApiResult<AiSpecResponse>> SaveSpec(AiSaveRequest request, CancellationToken ct = default);
+    Task<ApiResult<AiSpecResponse>> GetSpec(Guid boardId, Guid specId, CancellationToken ct = default);
+    Task<ApiResult<IReadOnlyList<AiSpecSummary>>> GetSpecs(Guid boardId, CancellationToken ct = default);
+    Task<ApiResult<AiPlanResponse>> DecomposeSpec(Guid specId, AiPlanRequest request, CancellationToken ct = default);
+    Task<ApiResult<AiApplyResponse>> ApplyPlan(Guid specId, AiApplyRequest request, CancellationToken ct = default);
 
 
     // Шаблоны задач (этап 3G)

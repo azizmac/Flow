@@ -55,6 +55,7 @@ builder.Services.AddFlowInfrastructure(builder.Configuration);              // 3
 // читался прямо здесь; второй вызов ничего не регистрирует.
 builder.Services.AddFlowSearch(builder.Configuration);
 builder.Services.AddFlowApplication();
+builder.Services.AddSingleton<Flow.Application.Features.Ai.IAiDraftProtector, Flow.Api.Controllers.Ai.AiDraftProtector>();
 // Токены Git-хостингов и секреты вебхуков — под DataProtection хоста (docs/TZ_git_integration.md §1).
 builder.Services.AddHostedService<RepositorySyncRecoveryService>();
 builder.Services.AddSingleton<Flow.Application.Abstractions.IGitSecretProtector, Flow.Api.GitIntegration.DataProtectionGitSecretProtector>();

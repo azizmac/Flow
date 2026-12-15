@@ -1,0 +1,27 @@
+.spec-plan {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    border-block: 1px solid var(--border-strong);
+    padding-block: var(--space-4);
+}
+.spec-plan h3 { margin: 0; font: var(--fw-bold) 18px var(--font-display); }
+.spec-plan p { margin: 0; }
+.plan-row { border-top: 1px solid var(--border); padding-block: var(--space-2); }
+.plan-row ::deep .ds-check { min-height: 36px; }
+.plan-row ::deep .mud-checkbox-label { white-space: normal; }
+.plan-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); padding-left: 30px; }
+.plan-detail p { white-space: pre-wrap; }
+.plan-meta { color: var(--text-secondary); font-size: 13px; }
+.plan-meta a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.plan-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.plan-error { border-left: 3px solid var(--danger); padding-left: var(--space-2); }
+.created-link { color: var(--text-primary); padding-block: 6px; }
+.created-link strong { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 600px) {
+    .plan-detail { padding-left: 0; }
+    .plan-row ::deep .ds-check, .plan-actions ::deep .ds-btn { min-height: 44px; }
+    .plan-actions ::deep .ds-btn { flex: 1 1 100%; }
+    .plan-detail .meta-grid { grid-template-columns: minmax(0, 1fr); }
+    .plan-detail ::deep .cf-input input { font-size: 16px; }
+}

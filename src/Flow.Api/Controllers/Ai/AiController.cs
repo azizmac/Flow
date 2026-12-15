@@ -10,6 +10,33 @@ namespace Flow.Api.Controllers.Ai;
 [Route("ai")]
 public sealed class AiController(IMediator mediator, IActorAccessor actor) : ControllerBase
 {
+    [HttpPost("specs")]
+    [RequestSizeLimit(512000)]
+    public Task<ActionResult<AiDraftResponse>> Draft(AiDraftRequest request, CancellationToken token) =>
+        Send(new DraftAiSpec(actor.Require(), request), token);
+
+    [HttpPost("specs/save")]
+    [RequestSizeLimit(512000)]
+    public Task<ActionResult<AiSpecResponse>> Save(AiSaveRequest request, CancellationToken token) =>
+        Send(new SaveAiSpec(actor.Require(), request), token);
+
+    [HttpGet("specs")]
+    public Task<ActionResult<IReadOnlyList<AiSpecSummary>>> Specs(Guid boardId, CancellationToken token) =>
+        Send(new ListAiSpecs(actor.Require(), boardId), token);
+
+    [HttpGet("specs/{id:guid}")]
+    public Task<ActionResult<AiSpecResponse>> Spec(Guid id, Guid boardId, CancellationToken token) =>
+        Send(new ReadAiSpec(actor.Require(), boardId, id), token);
+
+    [HttpPost("specs/{id:guid}/decompose")]
+    public Task<ActionResult<AiPlanResponse>> Decompose(Guid id, AiPlanRequest request, CancellationToken token) =>
+        Send(new DecomposeAiSpec(actor.Require(), id, request), token);
+
+    [HttpPost("specs/{id:guid}/apply")]
+    [RequestSizeLimit(512000)]
+    public Task<ActionResult<AiApplyResponse>> Apply(Guid id, AiApplyRequest request, CancellationToken token) =>
+        Send(new ApplyAiPlan(actor.Require(), id, request), token);
+
     [HttpPost("chat")]
     public Task<ActionResult<AiChatResponse>> Chat(AiChatRequest request, CancellationToken token) =>
         Send(new AskAi(actor.Require(), request), token);
@@ -30,6 +57,7 @@ public sealed class AiController(IMediator mediator, IActorAccessor actor) : Con
     {
         try { return Ok(await mediator.Send(request, token)); }
         catch (AiSessionConflictException ex) { return Conflict(new ApiError(ex.Message)); }
+        catch (AiSpecConflictException ex) { return Conflict(new ApiError(ex.Message)); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             return BadRequest(new ApiError(ex.Message));

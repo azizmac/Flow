@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Flow.Application.Features.Users.Commands.UserCreateCommand;
 using Flow.Auth.Contracts;
@@ -53,6 +54,41 @@ public sealed class InvitationTests(AuthFixture auth)
         Assert.Equal("/account/login", ChangePasswordPage.PathOf(anonymous.Headers.Location!));
         using var login = await LoginPage.PostAsync(client, user.Username, Password);
         Assert.Equal(ChangePasswordPage.Path, ChangePasswordPage.PathOf(login.Headers.Location!));
+    }
+
+    [Fact]
+    public async Task Smtp_Without_StartTls_Receives_No_Credentials_Or_Invitation()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        await using var app = auth.Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.PostConfigure<SmtpOptions>(options =>
+            {
+                options.Enabled = true;
+                options.Host = IPAddress.Loopback.ToString();
+                options.Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                options.From = "flow@example.invalid";
+                options.Username = "smtp-test";
+                options.Password = "synthetic-password";
+            })));
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var creation = CreateAsync(app, "mail-no-tls");
+        using var client = await listener.AcceptTcpClientAsync(timeout.Token);
+        await using var connection = client.GetStream();
+        using var reader = new StreamReader(connection);
+        await using var writer = new StreamWriter(connection) { NewLine = "\r\n", AutoFlush = true };
+        await writer.WriteLineAsync("220 localhost SMTP");
+        Assert.StartsWith("EHLO ", await reader.ReadLineAsync(timeout.Token));
+        // Сервер предлагает авторизацию, но не умеет шифровать соединение.
+        await writer.WriteLineAsync("250-localhost\r\n250 AUTH LOGIN");
+        var command = await reader.ReadLineAsync(timeout.Token);
+        Assert.True(command is null or "QUIT", "SMTP client attempted to continue without TLS.");
+        if (command == "QUIT") await writer.WriteLineAsync("221 Bye");
+
+        var user = await creation;
+        Assert.False(user.InvitationSent);
+        Assert.False(await IsConfirmedAsync(app, user.Id));
     }
 
     [Fact]

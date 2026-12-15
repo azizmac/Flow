@@ -112,6 +112,7 @@
     private IReadOnlyList<UserResponse> _mentionItems = [];
     private DotNetObjectReference<MarkdownEditor>? _self;
     private bool _mounted;
+    private bool _disposed;
     private bool _failed;
     private bool _busyApplied;
     /// <summary>Последнее значение, пришедшее из редактора: чтобы не гонять его же обратно при ре-рендере.</summary>
@@ -125,15 +126,19 @@
     {
         if (firstRender)
         {
-            _self = DotNetObjectReference.Create(this);
-            if (!await Browser.EnsureEditorLoadedAsync())
+            var loaded = await Browser.EnsureEditorLoadedAsync();
+            // Можно уйти из задачи по ссылке до окончания загрузки CodeMirror.
+            if (_disposed) return;
+            if (!loaded)
             {
                 _failed = true;
                 StateHasChanged();
                 return;
             }
 
+            _self = DotNetObjectReference.Create(this);
             _mounted = await Browser.EditorMountAsync(Id, _self, Value, Placeholder, Busy, OnCancel.HasDelegate);
+            if (_disposed) return;
             _lastFromEditor = Value;
             _busyApplied = Busy;
 
@@ -391,9 +396,17 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         Users.Changed -= OnUsersChanged;
-        if (_mounted)
+        if (_self is null) return;
+        // Запрос mount мог уже уйти браузеру, пока его ответ ещё в пути.
+        try
+        {
             await Browser.EditorDestroyAsync(Id);
-        _self?.Dispose();
+        }
+        finally
+        {
+            _self.Dispose();
+        }
     }
 }
