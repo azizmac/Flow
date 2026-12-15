@@ -158,6 +158,7 @@ public static class Permissions
         ProjectPermission.ManageGit => "Привязывать репозитории",
         ProjectPermission.ManageTaskTemplates => "Вести шаблоны задач",
         ProjectPermission.WriteGit => "Создавать ветки и PR из Flow",
+        ProjectPermission.RunAgent => "Запускать OpenCode для анализа кода и требований",
         _ => permission.ToString()
     };
 

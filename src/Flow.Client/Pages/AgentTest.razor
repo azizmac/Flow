@@ -1,5 +1,7 @@
 @page "/agents/test"
+@implements IDisposable
 @inject IFlowApi Api
+@inject ProjectAccessState Access
 
 <PageTitle>Проверка агента — Flow</PageTitle>
 
@@ -7,8 +9,8 @@
     <div class="topbar-left">
         <span class="agent-test-top-icon"><Icon Name="send" Size="18" /></span>
         <div>
-            <h2>Локальный агент</h2>
-            <div class="agent-test-top-subtitle">OpenCode · рабочий каталог</div>
+            <h2>Агент OpenCode</h2>
+            <div class="agent-test-top-subtitle">Проверка подключения</div>
         </div>
     </div>
 </div>
@@ -20,7 +22,7 @@
             <div>
                 <div class="agent-test-kicker">Проверка интеграции</div>
                 <h1>Спросите о кодовой базе</h1>
-                <p>Агент получит вопрос и изучит выбранный рабочий каталог в OpenCode.</p>
+                <p>Flow подберёт фрагменты кода из выбранной ревизии и передаст их агенту вместе с вопросом.</p>
             </div>
         </div>
 
@@ -31,30 +33,56 @@
                         <h3>Новый вопрос</h3>
                         <p>Нажмите <kbd>Ctrl</kbd> + <kbd>Enter</kbd>, чтобы отправить.</p>
                     </div>
-                    <span class="agent-test-status @(_sending ? "working" : "ready")">
-                        <span></span>@(_sending ? "Агент работает" : "Готов к вопросу")
-                    </span>
+                    @if (CanAsk || _sending)
+                    {
+                        <span class="agent-test-status @(_sending ? "working" : "ready")">
+                            <span></span>@(_sending ? "Агент работает" : "Готов к вопросу")
+                        </span>
+                    }
                 </div>
 
                 <div class="agent-test-source">
                     <DsSelect T="Guid" Label="Проект" Value="_boardId" ValueChanged="SelectBoard"
-                              ToStringFunc="BoardName" Placeholder="Выберите проект" Compact="true" Disabled="@(_boards.Count == 0)">
+                              ToStringFunc="BoardName" Placeholder="Выберите проект" Compact="true" Disabled="@(_sending || _boards.Count == 0)">
                         @foreach (var board in _boards)
                         {
                             <MudSelectItem T="Guid" Value="board.Id">@board.Name</MudSelectItem>
                         }
                     </DsSelect>
-                    <DsSelect T="Guid" Label="Репозиторий" @bind-Value="_repositoryId" ToStringFunc="RepositoryLabel"
-                              Placeholder="Выберите репозиторий" Compact="true" Disabled="@(_repositories.Count == 0)">
+                    <DsSelect T="Guid" Label="Репозиторий" @bind-Value="_repositoryId" @bind-Value:after="ResetAnswer" ToStringFunc="RepositoryLabel"
+                              Class="@(NoRepositories ? "no-repositories" : null)"
+                              Placeholder="Выберите репозиторий" Compact="true" Disabled="@(_sending || _repositories.Count == 0)">
                         @foreach (var repository in _repositories)
                         {
                             <MudSelectItem T="Guid" Value="repository.RepositoryId">@RepositoryLabel(repository.RepositoryId)</MudSelectItem>
                         }
                     </DsSelect>
                 </div>
-                @if (_boardId != Guid.Empty && _repositories.Count == 0)
+                @if (_loadingRepositories)
                 {
-                    <div class="hint">У проекта нет репозиториев. <a href="@($"boards/{_boardId}/repositories")">Подключить репозиторий</a>.</div>
+                    <div class="hint" role="status">Загружаем репозитории…</div>
+                }
+                else if (_repositoryError is not null)
+                {
+                    <div class="agent-test-error" role="alert">
+                        <div><strong>Не удалось загрузить настройки проекта</strong><span>@_repositoryError</span></div>
+                    </div>
+                    <DsButton Size="sm" Variant="secondary" OnClick="() => LoadRepositories()">Повторить</DsButton>
+                }
+                else if (_agent is { } agent)
+                {
+                    <AgentModel Settings="agent" ExternalNotice="OpenCode отправит вопрос и фрагменты кода внешнему провайдеру." />
+                    <div class="hint">
+                        @if (!agent.CanRun)
+                        {
+                            <span>Для анализа кода запросите у администратора проекта право запускать OpenCode.</span>
+                        }
+                        else if (NoRepositories)
+                        {
+                            <span>У проекта нет репозиториев.</span>
+                        }
+                        <a href="@($"boards/{_boardId}/repositories")">@(Permissions.CanManageGit(Access.For(_boardId)) ? "Настроить OpenCode и репозитории" : "Репозитории проекта")</a>
+                    </div>
                 }
 
                 <div class="agent-test-question-field">
@@ -65,17 +93,24 @@
                 </div>
 
                 <div class="agent-test-composer-foot">
-                    <span class="hint">Ответ будет получен в отдельной сессии OpenCode.</span>
-                    <DsButton Variant="primary" Size="md" Icon="send" OnClick="Ask" Busy="_sending" Disabled="@(!CanAsk)">
-                        Отправить вопрос
-                    </DsButton>
+                    <span class="hint">Агент ответит в отдельной сессии OpenCode.</span>
+                    @if (_sending)
+                    {
+                        <DsButton Variant="secondary" Size="md" OnClick="CancelQuestion">Остановить</DsButton>
+                    }
+                    else
+                    {
+                        <DsButton Variant="primary" Size="md" Icon="send" OnClick="Ask" Disabled="@(!CanAsk)">
+                            Отправить вопрос
+                        </DsButton>
+                    }
                 </div>
             </section>
 
             <aside class="panel agent-test-info">
                 <div class="agent-test-info-icon"><Icon Name="code" Size="19" /></div>
                 <h3>Выбранная ревизия</h3>
-                <p>Агент читает код подключённого репозитория из общего тома.</p>
+                <p>Агент получит только выбранные фрагменты с путями и номерами строк.</p>
                 <div class="agent-test-path"><span>@(SelectedRepository?.LastSyncedCommit?[..Math.Min(12, SelectedRepository.LastSyncedCommit.Length)] ?? "Нет готового commit")</span></div>
                 <div class="agent-test-info-rule"></div>
                 <div class="agent-test-info-note">
@@ -134,14 +169,24 @@
     private IReadOnlyList<GitBoardRepositoryResponse> _repositories = [];
     private Guid _boardId;
     private Guid _repositoryId;
+    private AgentSettingsResponse? _agent;
+    private (Guid? BoardId, Guid? RepositoryId)? _loadedRoute;
     private string _question = "Что хранится в этом репозитории?";
     private AgentTestResponse? _answer;
     private string? _error;
     private bool _sending;
+    private CancellationTokenSource? _pending;
+    private int _repositoryRequest;
+    private bool _loadingRepositories;
+    private string? _repositoryError;
+
+    private bool NoRepositories => _boardId != Guid.Empty && !_loadingRepositories
+        && _repositoryError is null && _repositories.Count == 0;
 
     private GitBoardRepositoryResponse? SelectedRepository => _repositories.FirstOrDefault(repository => repository.RepositoryId == _repositoryId);
 
-    private bool CanAsk => !_sending && !string.IsNullOrWhiteSpace(_question) &&
+    private bool CanAsk => !_sending && !string.IsNullOrWhiteSpace(_question) && _agent?.CanRun == true &&
+        _agent is { Mode: AgentMode.Local, LocalModel: not null } or { Mode: AgentMode.Subscription, SubscriptionModel: not null } &&
         SelectedRepository is { LastSyncedCommit: not null, SyncState: "Ready" or "Failed" };
 
     protected override async Task OnInitializedAsync()
@@ -154,10 +199,14 @@
         }
 
         _boards = boards.Value!;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_boards.Count == 0 || _loadedRoute == (BoardIdParam, RepositoryIdParam)) return;
+        _loadedRoute = (BoardIdParam, RepositoryIdParam);
         _boardId = BoardIdParam is { } id && _boards.Any(board => board.Id == id) ? id : _boards.FirstOrDefault()?.Id ?? Guid.Empty;
-        await LoadRepositories();
-        if (RepositoryIdParam is { } repositoryId && _repositories.Any(repository => repository.RepositoryId == repositoryId))
-            _repositoryId = repositoryId;
+        await LoadRepositories(RepositoryIdParam);
     }
 
     private async Task SelectBoard(Guid boardId)
@@ -173,39 +222,77 @@
             ? $"{repository.FullName} · {repository.DefaultBranch} ({repository.SyncState})"
             : null;
 
-    private async Task LoadRepositories()
+    private async Task LoadRepositories(Guid? preferredId = null)
     {
+        CancelQuestion();
+        var request = ++_repositoryRequest;
         _repositories = [];
         _repositoryId = Guid.Empty;
-        if (_boardId == Guid.Empty) return;
+        _repositoryError = null;
+        _agent = null;
+        ResetAnswer();
+        _loadingRepositories = _boardId != Guid.Empty;
+        if (!_loadingRepositories) return;
 
-        var result = await Api.GetBoardRepositories(_boardId);
-        if (result.Ok)
+        var repositories = Api.GetBoardRepositories(_boardId);
+        var settings = Api.GetAgentSettings(_boardId);
+        await Task.WhenAll(repositories, settings, Access.EnsureCoversAsync([_boardId]));
+        if (request != _repositoryRequest) return;
+        _loadingRepositories = false;
+        var result = await repositories;
+        var agent = await settings;
+        if (!agent.Ok || (!result.Ok && !result.Forbidden))
         {
-            _repositories = result.Value!.Where(repository => repository.IsBound).ToList();
-            _repositoryId = _repositories.FirstOrDefault(repository => repository.LastSyncedCommit is not null && repository.SyncState is "Ready" or "Failed")?.RepositoryId ?? Guid.Empty;
-            _error = null;
+            _repositoryError = result.Error ?? agent.Error;
+            return;
         }
+
+        _agent = agent.Value;
+        if (result.Forbidden) return;
+        _repositories = result.Value!.Where(repository => repository.IsBound).ToList();
+        if (preferredId is { } id && _repositories.Any(repository => repository.RepositoryId == id))
+            _repositoryId = id;
         else
-            _error = result.Error;
+            _repositoryId = _repositories.FirstOrDefault(repository => repository.LastSyncedCommit is not null && repository.SyncState is "Ready" or "Failed")?.RepositoryId ?? Guid.Empty;
+    }
+
+    private void ResetAnswer()
+    {
+        _answer = null;
+        _error = null;
     }
 
     private async Task Ask()
     {
-        if (!CanAsk)
+        if (!CanAsk || _agent is null)
             return;
 
+        var request = _repositoryRequest;
         _sending = true;
-        _error = null;
-        _answer = null;
+        ResetAnswer();
 
-        var result = await Api.AskAgent(new AgentTestRequest(_question, _repositoryId));
-        _sending = false;
+        using var pending = _pending = new CancellationTokenSource();
+        try
+        {
+            var result = await Api.AskAgent(new AgentTestRequest(_question, _repositoryId, _boardId, _agent.Mode), pending.Token);
+            if (request != _repositoryRequest || pending.IsCancellationRequested) return;
+            if (result.Ok) _answer = result.Value;
+            else _error = result.Error;
+        }
+        catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
+        finally
+        {
+            _sending = false;
+            _pending = null;
+        }
+    }
 
-        if (result.Ok)
-            _answer = result.Value;
-        else
-            _error = result.Error;
+    private void CancelQuestion() => _pending?.Cancel();
+
+    public void Dispose()
+    {
+        ++_repositoryRequest;
+        CancelQuestion();
     }
 
     private Task OnQuestionKeyDown(KeyboardEventArgs e) =>

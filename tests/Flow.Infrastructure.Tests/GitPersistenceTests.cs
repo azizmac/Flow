@@ -92,6 +92,8 @@ public class GitPersistenceTests(PostgresFixture db)
         Assert.Equal([merged.Id], await Find("development = mergedPR"));
         Assert.Equal(new[] { none.Id, branchOnly.Id }.Order().ToArray(), await Find("development = noPR"));
         Assert.Equal(new[] { draft.Id, none.Id, branchOnly.Id }.Order().ToArray(), await Find("development != mergedPR"));
+        Assert.Equal(new[] { draft.Id, merged.Id }.Order().ToArray(), await Find("development IN (openPR, mergedPR)"));
+        Assert.Equal(new[] { none.Id, branchOnly.Id }.Order().ToArray(), await Find("development NOT IN (openPR, mergedPR)"));
 
         await db.QueryAsync(async ctx =>
         {
@@ -99,6 +101,12 @@ public class GitPersistenceTests(PostgresFixture db)
             Assert.True(await store.HasPendingAsync(repository.Id, GitIntegrationJob.BackfillEvent, CancellationToken.None));
             Assert.False(await store.HasPendingAsync(repository.Id, "push", CancellationToken.None));
             Assert.Equal(1, (await store.GetFailedCountsAsync(CancellationToken.None))[repository.Id]);
+            // Обе доставки старше срока хранения, но ожидающую обработки удалять нельзя.
+            await ctx.GitIntegrationJobs.Where(job => job.RepositoryId == repository.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(job => job.ReceivedAt, DateTime.UtcNow.AddDays(-31)));
+            Assert.Equal(1, await store.PurgeProcessedAsync(DateTime.UtcNow.AddDays(-30), CancellationToken.None));
+            Assert.True(await store.HasPendingAsync(repository.Id, GitIntegrationJob.BackfillEvent, CancellationToken.None));
+            Assert.False((await store.GetFailedCountsAsync(CancellationToken.None)).ContainsKey(repository.Id));
             return 0;
         });
     }

@@ -153,6 +153,62 @@ public class SearchIntentFeatureTests
     }
 
     [Fact]
+    public async Task Deleted_Task_During_Embedding_Is_Not_Pinned()
+    {
+        var context = TestMediatorFactory.CreateSearchContext();
+        var board = await CreateBoardAsync(context);
+        var task = (await context.Mediator.Send(new TaskCreateCommand(Owner, board.Id, "Скрытый текст", null, null)))!;
+        var entity = (await context.Tasks.GetByIdAsync(task.Id, CancellationToken.None))!;
+        context.Embeddings.OnRequest = () => context.Tasks.Remove(entity);
+
+        var response = await context.Mediator.Send(Query($"{task.Code} экспорт"));
+
+        Assert.Empty(response!.Items);
+        Assert.Null(response.Intent.TaskId);
+        Assert.Null(context.Index.LastCriteria!.ExcludedTaskId);
+        Assert.Equal(0, response.Total);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Revoked_Project_Is_Excluded_Before_Ranking_After_Model_Call(bool vision, bool timeout)
+    {
+        var context = TestMediatorFactory.CreateSearchContext();
+        var board = await CreateBoardAsync(context);
+        var reader = AddUser(context.Users, "reader");
+        var task = (await context.Mediator.Send(new TaskCreateCommand(Owner, board.Id, "Скрытый текст", null, null)))!;
+        var entity = (await context.Boards.GetByIdAsync(board.Id, CancellationToken.None))!;
+        void Revoke() => entity.SetVisibility(Flow.Domain.Entities.BoardVisibility.Private);
+        if (vision)
+        {
+            context.Vision.IsConfigured = true;
+            context.Vision.OnRequest = Revoke;
+        }
+        else
+        {
+            context.Embeddings.Fails = timeout;
+            context.Embeddings.OnRequest = Revoke;
+        }
+        context.Options.Rerank.Enabled = true;
+        var query = Query($"{task.Code} экспорт") with { ActorId = reader, Rerank = true };
+        var response = await context.Mediator.Send(query);
+
+        var criteria = context.Index.LastCriteria!;
+        Assert.NotNull(criteria.VisibleBoardIds);
+        Assert.DoesNotContain(board.Id, criteria.VisibleBoardIds);
+        Assert.Null(criteria.ExcludedTaskId);
+        Assert.Null(criteria.QueryEmbedding);
+        Assert.Null(criteria.VisionQueryEmbedding);
+        Assert.Null(response!.Intent.TaskId);
+        Assert.Empty(response.Intent.Filters);
+        Assert.Empty(response.Items);
+        Assert.Equal(0, response.Total);
+        Assert.Equal(0, context.Reranker.Calls);
+    }
+
+    [Fact]
     public async Task Task_Code_With_Text_Keeps_Searching_And_Pins_The_Task()
     {
         var context = TestMediatorFactory.CreateSearchContext();

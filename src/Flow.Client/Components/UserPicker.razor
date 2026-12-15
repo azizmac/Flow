@@ -32,6 +32,10 @@
                     <span class="lbl">@(Current?.FullName ?? EmptyLabel)</span>
                     <Icon Name="chevrons" Size="12" />
                 }
+                else if (ShowCompactLabel)
+                {
+                    <span class="lbl tasks-mobile">@(Current?.FullName ?? (Disabled ? EmptyLabel : "Назначить"))</span>
+                }
             </div>
         }
     </ActivatorContent>
@@ -87,6 +91,8 @@
     [Parameter] public EventCallback<Guid?> OnChange { get; set; }
     /// <summary>Только аватар — для строки списка задач.</summary>
     [Parameter] public bool Compact { get; set; }
+    /// <summary>В телефонной строке задачи подпись остаётся частью кнопки назначения.</summary>
+    [Parameter] public bool ShowCompactLabel { get; set; }
     [Parameter] public string EmptyLabel { get; set; } = "Не назначена";
     /// <summary>Пункт «снять» при заданном значении; null — пункта нет (выбор без очистки, например «добавить участника»).</summary>
     [Parameter] public string? ClearLabel { get; set; } = "Снять исполнителя";

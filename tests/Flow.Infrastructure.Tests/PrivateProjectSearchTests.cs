@@ -59,7 +59,8 @@ public class PrivateProjectSearchTests(SearchFixture fixture)
         var similar = await fixture.SendAsync(new SimilarTasksQuery(outsider, source!.Id, 10));
         Assert.DoesNotContain(similar!, i => i.SourceId == secret.Id);
         Assert.Contains(similar!, i => i.SourceId == visible!.Id);
-        Assert.Contains(await fixture.SendAsync(new SimilarTasksQuery(insider, source.Id, 10)) ?? [], i => i.SourceId == secret.Id);
+        // Даже с доступом к соседнему проекту похожие ищутся в проекте исходной задачи.
+        Assert.Equal(visible!.Id, Assert.Single((await fixture.SendAsync(new SimilarTasksQuery(insider, source.Id, 10)))!).SourceId);
 
         var list = await fixture.SendAsync(new TaskSearchQuery(outsider, Query: "зеленоглазик", Limit: 500));
         Assert.DoesNotContain(list.Items, t => t.Id == secret.Id);

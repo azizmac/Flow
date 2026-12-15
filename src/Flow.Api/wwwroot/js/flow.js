@@ -14,6 +14,128 @@ window.flow = (function () {
     // Перетаскивания роадмапа и сетки дашборда: id корня → функция, снимающая обработчики (см. roadmapAttach, gridAttach).
     const pointerDrags = new Map();
 
+    // У панели свой жест. До отпускания пальца меняем только линзу, без навигации и SignalR.
+    // Делегирование сохраняет обработчик при перемонтировании Sidebar.
+    let pendingTab = null;
+    document.addEventListener('pointerdown', function beginTabSlide(down) {
+        if (down.pointerType !== 'touch' || !down.isPrimary || down.button !== 0) return;
+        const nav = down.target.closest('.phone-nav:not([inert])');
+        if (!nav || !nav.offsetWidth || !matchMedia('(pointer: coarse)').matches) return;
+
+        const tabs = Array.from(nav.children);
+        const pad = parseFloat(getComputedStyle(nav).paddingLeft);
+        const width = (nav.clientWidth - 2 * pad) / tabs.length;
+        const left = nav.getBoundingClientRect().left + nav.clientLeft + pad;
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const listeners = new AbortController();
+        const options = { signal: listeners.signal, capture: true };
+        let dragging = false, preview = null, frame = 0;
+        const clamp = value => Math.max(0, Math.min(tabs.length - 1, value));
+        let position = clamp(Math.floor((down.clientX - left) / width));
+        let target = position, lastTime = down.timeStamp;
+
+        function paint(now) {
+            const dt = Math.max(1, Math.min(64, now - lastTime));
+            lastTime = now;
+            const delta = target - position;
+            position += delta * (1 - Math.exp(-dt / 16));
+            const edge = Math.min(position, tabs.length - 1 - position);
+            const stretch = reduced ? 0 : Math.min(Math.abs(delta) * .32, .19, Math.max(0, edge));
+            nav.style.setProperty('--travel', String(position));
+            nav.style.setProperty('--stretch', String(stretch));
+            frame = Math.abs(delta) > .001 ? requestAnimationFrame(paint) : 0;
+        }
+
+        function track(x) {
+            const raw = (x - left) / width - .5;
+            const bound = clamp(raw);
+            // Линза слегка притягивается к центру и не выходит за края панели.
+            target = bound - Math.sin(bound * 2 * Math.PI) * .025;
+            const tab = tabs[Math.round(bound)];
+            if (tab !== preview) {
+                preview?.removeAttribute('data-preview');
+                preview = tab;
+                preview.setAttribute('data-preview', '');
+            }
+            if (!frame) frame = requestAnimationFrame(paint);
+        }
+
+        function move(e) {
+            if (e.pointerId !== down.pointerId) return;
+            if (!dragging) {
+                const dx = Math.abs(e.clientX - down.clientX), dy = Math.abs(e.clientY - down.clientY);
+                if (Math.max(dx, dy) < 7) return;
+                if (dy >= dx) return cancel();
+                dragging = true;
+                nav.setPointerCapture(e.pointerId);
+                pendingTab?.tab.removeAttribute('data-preview');
+                nav.style.setProperty('--travel', String(position));
+                nav.setAttribute('data-sliding', '');
+            }
+            track(e.clientX);
+        }
+
+        function reset() {
+            preview.removeAttribute('data-preview');
+            nav.style.removeProperty('--travel');
+        }
+
+        function snap() {
+            preview.setAttribute('data-preview', '');
+            nav.style.setProperty('--travel', String(tabs.indexOf(preview)));
+        }
+
+        function finish(commit) {
+            listeners.abort();
+            if (!dragging) return;
+            cancelAnimationFrame(frame);
+            if (nav.hasPointerCapture(down.pointerId)) nav.releasePointerCapture(down.pointerId);
+            const current = pendingTab?.tab ?? nav.querySelector('[aria-current]');
+            nav.style.removeProperty('--stretch');
+            if (!commit || (preview === current && preview.tagName === 'A')) {
+                nav.removeAttribute('data-sliding');
+                reset();
+                pendingTab?.snap();
+                return;
+            }
+
+            // Удерживаем выбор до ответа Blazor, иначе линза успеет отскочить к прежнему маршруту.
+            pendingTab?.clear();
+            nav.removeAttribute('data-sliding');
+            snap();
+            const pending = new MutationObserver(() => {
+                if (preview.matches('[aria-current], [aria-expanded=true]') || nav.inert) clear();
+            });
+            const timeout = setTimeout(clear, 1200);
+            function clear() {
+                pending.disconnect();
+                clearTimeout(timeout);
+                pendingTab = null;
+                if (!nav.hasAttribute('data-sliding')) reset();
+            }
+            pendingTab = { tab: preview, snap, clear };
+            pending.observe(nav, { subtree: true, attributeFilter: ['aria-current', 'aria-expanded'] });
+            preview.click();
+        }
+
+        function cancel() { finish(false); }
+        window.addEventListener('pointermove', move, options);
+        window.addEventListener('pointerup', e => {
+            if (e.pointerId !== down.pointerId) return;
+            if (dragging) track(e.clientX);
+            else pendingTab?.clear();
+            finish(dragging && !nav.inert && nav.contains(document.elementFromPoint(e.clientX, e.clientY)));
+        }, options);
+        window.addEventListener('pointercancel', e => { if (e.pointerId === down.pointerId) cancel(); }, options);
+        nav.addEventListener('lostpointercapture', e => {
+            if (e.target === nav && e.pointerId === down.pointerId) cancel();
+        }, options);
+        window.addEventListener('pointerdown', cancel, options);
+        window.addEventListener('blur', cancel, options);
+        window.addEventListener('resize', cancel, options);
+        window.addEventListener('keydown', e => { if (e.key === 'Escape') cancel(); }, options);
+    }, { passive: true });
+
     // После перетаскивания браузер всё равно пришлёт click по элементу — он открыл бы слайдер или диалог. Гасим ровно один
     // такой click в фазе перехвата на window: раньше любых обработчиков Blazor.
     let swallowClick = false;
@@ -36,16 +158,17 @@ window.flow = (function () {
 
         let state = null;
         const onDown = function (e) {
-            if (e.button !== 0) return;
+            if (e.button !== 0 || state) return;
             state = pick(e, root);
             if (!state) return;
+            state.pointerId = e.pointerId;
             state.x0 = e.clientX;
             state.y0 = e.clientY;
             state.moved = false;
             state.style = state.el.getAttribute('style');
         };
         const onMove = function (e) {
-            if (!state) return;
+            if (!state || e.pointerId !== state.pointerId) return;
             const dx = e.clientX - state.x0, dy = e.clientY - state.y0;
             if (!state.moved) {
                 if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
@@ -56,37 +179,44 @@ window.flow = (function () {
             e.preventDefault();
             move(state, dx, dy, e, root);
         };
-        const onUp = function (e) {
-            if (!state) return;
+        const finish = function () {
             const s = state;
             state = null;
-            if (!s.moved) return;
+            if (!s || !s.moved) return null;
+            s.el.classList.remove('dragging');
+            document.body.classList.remove('pointer-dragging');
+            if (s.style === null) s.el.removeAttribute('style'); else s.el.setAttribute('style', s.style);
+            if (s.ghost) s.ghost.remove();
+            if (s.line) s.line.remove();
+            if (s.edges) s.edges.forEach(function (edge) { edge.el.setAttribute('d', edge.d); });
+            return s;
+        };
+        const onUp = function (e) {
+            if (!state || e.pointerId !== state.pointerId) return;
+            const s = finish();
+            if (!s) return;
             swallowClick = true;
             setTimeout(function () { swallowClick = false; }, 0);
-            s.el.classList.remove('dragging');
-            document.body.classList.remove('pointer-dragging');
-            if (s.style === null) s.el.removeAttribute('style'); else s.el.setAttribute('style', s.style);
-            if (s.ghost) s.ghost.remove();
             drop(s, e.clientX - s.x0, e.clientY - s.y0, e, root);
         };
+        const onCancel = function (e) {
+            if (state && e.pointerId === state.pointerId) finish();
+        };
         const onKey = function (e) {
-            if (e.key !== 'Escape' || !state || !state.moved) return;
-            const s = state;
-            state = null;
-            s.el.classList.remove('dragging');
-            document.body.classList.remove('pointer-dragging');
-            if (s.style === null) s.el.removeAttribute('style'); else s.el.setAttribute('style', s.style);
-            if (s.ghost) s.ghost.remove();
+            if (e.key === 'Escape') finish();
         };
 
         root.addEventListener('pointerdown', onDown);
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onCancel);
         window.addEventListener('keydown', onKey);
         pointerDrags.set(rootId, function () {
+            finish();
             root.removeEventListener('pointerdown', onDown);
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onCancel);
             window.removeEventListener('keydown', onKey);
         });
         return true;
@@ -200,18 +330,26 @@ window.flow = (function () {
     }, true);
 
     document.addEventListener('keydown', function (e) {
-        // Под полем открыт список, которому принадлежат стрелки/Enter/Tab/Esc (строка поиска в
-        // сайдбаре). preventDefault обязан быть синхронным — поэтому здесь, а .NET-обработчик дальше
+        // Стрелки, Enter и Esc управляют подсказками. Tab принимает вариант в FQL,
+        // в поиске по задачам переводит фокус дальше. preventDefault вызываем синхронно, .NET дальше
         // сам решает, что с клавишей делать: декларативный @onkeydown:preventDefault вычисляется
         // на рендере, то есть на клавишу позже. В Markdown-редакторе свой путь — он отдаёт клавиши
         // в .NET сам (HandleEditorKey), см. MarkdownEditor.
-        if (e.target && e.target.getAttribute && e.target.getAttribute('data-listnav') === '1'
-            && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape')) {
+        const listNav = e.target?.getAttribute?.('data-listnav');
+        if (listNav && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter'
+            || (e.key === 'Tab' && listNav === '1') || e.key === 'Escape')) {
             e.preventDefault();
             return;
         }
 
         if (!hotkeyRef) return;
+        // Ловушка фокуса ставит курсор на ссылку логотипа. Команда сохранения не должна открыть её.
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target?.closest?.('.sb-mobile')) {
+            e.preventDefault();
+            return;
+        }
+        // Пока открыто меню, клавиши относятся к нему. Esc сначала закрывает меню, затем карточку.
+        if (document.querySelector('.flow-pop.mud-popover-open')) return;
         const editable = isEditable(e.target);
         // Esc при открытом списке упоминаний принадлежит списку: MarkdownEditor закроет его сам,
         // а дровер под редактором закрывать рано — это отняло бы недописанный комментарий.
@@ -223,6 +361,8 @@ window.flow = (function () {
         const plainLetter = (e.key === 'n' || e.key === 'N' || e.key === 'т' || e.key === 'Т') && !e.ctrlKey && !e.metaKey && !e.altKey;
         // «/» — фокус в строку поиска; символ гасим здесь же, иначе он окажется в поле, которое только что получило фокус.
         const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
+        // Поиск не должен уводить с экрана, пока открыта форма.
+        if (slash && document.querySelector('.mud-dialog, .drawer.in')) return;
         // preventDefault нужен синхронно: .NET-обработчик асинхронный и не успеет отменить ввод символа
         // в поле, которое откроется по хоткею (N → дровер с автофокусом на названии).
         if (!editable && (plainLetter || slash || e.key === 'Escape')) e.preventDefault();
@@ -397,6 +537,8 @@ window.flow = (function () {
                         return { el: bar, id: bar.dataset.task, mode: mode, left: bar.offsetLeft, width: bar.offsetWidth };
                     }
                     const item = e.target.closest('[data-rm-undated]');
+                    // При вертикальной прокрутке берём задачу только за код с рукояткой.
+                    if (item && getComputedStyle(item).touchAction === 'pan-y' && !e.target.closest('.code')) return null;
                     return item && root.contains(item) ? { el: item, id: item.dataset.task, mode: 'place' } : null;
                 },
                 function (s, dx, dy, e, root) {
@@ -425,7 +567,7 @@ window.flow = (function () {
                     const step = px(root);
                     if (s.mode === 'place') {
                         const lanes = root.querySelector('.rm-lanes');
-                        if (!lanes) return;
+                        if (!lanes || !lanes.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
                         const r = lanes.getBoundingClientRect();
                         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
                         ref.invokeMethodAsync('OnUndatedDropped', s.id, Math.floor((e.clientX - r.left) / step));
@@ -450,6 +592,8 @@ window.flow = (function () {
                 function (e, root) {
                     const handle = e.target.closest('[data-dw-move], [data-dw-resize]');
                     if (!handle || !root.contains(handle) || e.target.closest('button, a')) return null;
+                    // При раскладке в одну колонку прокрутка виджета не должна сдвигать его в общей сетке.
+                    if (getComputedStyle(root).display !== 'grid') return null;
                     const widget = handle.closest('[data-widget]');
                     if (!widget) return null;
                     return { el: widget, id: widget.dataset.widget, mode: handle.hasAttribute('data-dw-resize') ? 'resize' : 'move',
@@ -466,6 +610,7 @@ window.flow = (function () {
                     }
                 },
                 function (s, dx, dy, e, root) {
+                    if (getComputedStyle(root).display !== 'grid') return;
                     const c = cell(root);
                     const cols = Math.round(dx / c.w), rows = Math.round(dy / c.h);
                     if (cols !== 0 || rows !== 0) ref.invokeMethodAsync('OnWidgetDragged', s.id, s.mode, cols, rows);
@@ -522,8 +667,6 @@ window.flow = (function () {
                     });
                 },
                 function (s, dx, dy, e) {
-                    if (s.line) s.line.remove();
-                    if (s.edges) s.edges.forEach(function (edge) { edge.el.setAttribute('d', edge.d); });
                     const p = svgPoint(s.svg, e.clientX, e.clientY);
                     if (s.mode === 'connect') {
                         const hit = document.elementFromPoint(e.clientX, e.clientY);

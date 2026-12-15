@@ -1,13 +1,17 @@
 @page "/boards/{BoardId:guid}/repositories"
+@implements IDisposable
 @inject IFlowApi Api
 @inject ProjectAccessState Access
+@inject AppState State
+@inject UserDirectory Users
+@inject ToastService Toasts
 
 <PageTitle>Репозитории — Flow</PageTitle>
 
 <div class="topbar">
     <div class="topbar-left">
         <a class="topbar-back" href="@($"tasks?board={BoardId}")" title="К задачам проекта"><Icon Name="arrow-left" Size="18" /></a>
-        <h2>Репозитории @(_board is null ? "" : $"· {_board.Key}")</h2>
+        <h2>Репозитории <span class="repo-key">@(_board is null ? "" : $"· {_board.Key}")</span></h2>
     </div>
 </div>
 
@@ -24,15 +28,67 @@
         else
         {
             <div class="repo-intro">
-                <div><h1>Исходный код проекта</h1><p>Привязанные репозитории доступны локальному агенту после синхронизации.</p></div>
-                <span class="repo-count">@_repositories.Count репозиториев</span>
+                <div><h1>Исходный код проекта</h1><p>После синхронизации агент сможет читать код проекта.</p></div>
+                @if (_canManage)
+                {
+                    <span class="repo-count">@_repositories.Count репозиториев</span>
+                }
             </div>
+
+            <section class="panel repo-create repo-agent" aria-labelledby="repo-agent-title">
+                <div class="repo-section-title"><Icon Name="message" Size="17" /><h3 id="repo-agent-title">OpenCode</h3></div>
+                @if (_agent is { } agent)
+                {
+                    <AgentModel Settings="agent" ExternalNotice="Внешний провайдер получает вопросы, описания задач и фрагменты кода при анализе." />
+                    @if (_canManage && (agent.LocalModel is not null || agent.SubscriptionModel is not null))
+                    {
+                        <div class="repo-create-foot">
+                            <DsSelect T="AgentMode" Value="_mode" ValueChanged="ChooseMode" ToStringFunc="ModeLabel"
+                                      AriaLabel="Режим OpenCode" Compact="true" Class="repo-selector" Disabled="_savingAgent">
+                                <MudSelectItem T="AgentMode" Value="AgentMode.Local" Disabled="@(agent.LocalModel is null)">Локальная модель</MudSelectItem>
+                                <MudSelectItem T="AgentMode" Value="AgentMode.Subscription" Disabled="@(agent.SubscriptionModel is null)">По подписке</MudSelectItem>
+                            </DsSelect>
+                            <DsButton Size="sm" Busy="_savingAgent" Disabled="@(_mode == agent.Mode)" OnClick="SaveAgent">Сохранить</DsButton>
+                        </div>
+                        @if (_mode != agent.Mode)
+                        {
+                            @if (_mode == AgentMode.Subscription)
+                            {
+                                <div class="agent-warning" role="alert">После сохранения OpenCode будет отправлять вопросы, описания задач и фрагменты кода внешнему провайдеру модели <code>@agent.SubscriptionModel</code>. Настройка действует для всего проекта.</div>
+                            }
+                            else
+                            {
+                                <div class="hint">После сохранения весь проект будет использовать <code>@agent.LocalModel</code>.</div>
+                            }
+                        }
+                        else if (agent.SubscriptionModel is null && agent.Mode == AgentMode.Local)
+                        {
+                            <div class="hint">Для работы по подписке администратору нужно подключить провайдера через OpenCode CLI и указать модель на сервере Flow.</div>
+                        }
+                    }
+                }
+                @if (_agentError is not null)
+                {
+                    <div class="repo-error" role="alert">@_agentError</div>
+                    @if (_agent is null)
+                    {
+                        <DsButton Variant="secondary" Size="sm" OnClick="Load">Повторить</DsButton>
+                    }
+                }
+            </section>
 
             @if (_canManage)
             {
                 <section class="panel repo-create">
                     <div class="repo-section-title"><Icon Name="plus" Size="17" /><h3>Привязать репозиторий</h3></div>
-                    <p class="hint">Новый репозиторий регистрируется в <a href="settings">Настройки → Интеграции</a>. Уже зарегистрированный можно привязать к этому проекту.</p>
+                    @if (Users.Find(State.CurrentUserId)?.Role >= UserRole.Admin)
+                    {
+                        <p class="hint">Добавить новый репозиторий можно в разделе <a href="settings?tab=integrations">Настройки → Интеграции</a>.</p>
+                    }
+                    else
+                    {
+                        <p class="hint">Чтобы добавить новый репозиторий, обратитесь к администратору Flow.</p>
+                    }
                     @if (_available.Count > 0)
                     {
                         <div class="repo-create-foot">
@@ -66,9 +122,13 @@
                 {
                     <div class="repo-error" role="alert">@_unbindError</div>
                 }
-                @if (_repositories.Count == 0)
+                @if (!_canManage && _agent?.CanRun != true)
                 {
-                    <div class="panel repo-empty">У проекта пока нет привязанных репозиториев.</div>
+                    <div class="panel repo-empty">Управлять репозиториями и моделью OpenCode может администратор проекта.</div>
+                }
+                else if (_repositories.Count == 0)
+                {
+                    <div class="panel repo-empty">У проекта пока нет репозиториев.</div>
                 }
                 @foreach (var repository in _repositories)
                 {
@@ -129,6 +189,11 @@
     [Parameter] public Guid BoardId { get; set; }
 
     private BoardResponse? _board;
+    private AgentSettingsResponse? _agent;
+    private AgentMode _mode;
+    private string? _agentError;
+    private bool _savingAgent;
+    private int _loadVersion;
     private List<GitBoardRepositoryResponse> _repositories = [];
     private List<GitBoardRepositoryResponse> _available = [];
     private Guid _selectedRepositoryId;
@@ -143,13 +208,36 @@
     private Guid? _syncingId;
     private GitBoardRepositoryResponse? _repositoryToUnbind;
 
+    protected override void OnInitialized()
+    {
+        State.Changed += OnUserChanged;
+        Users.Changed += OnUserChanged;
+    }
+
+    private void OnUserChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        State.Changed -= OnUserChanged;
+        Users.Changed -= OnUserChanged;
+    }
+
     protected override async Task OnParametersSetAsync() => await Load();
 
     private async Task Load()
     {
+        var version = ++_loadVersion;
+        if (_board?.Id != BoardId)
+        {
+            _board = null;
+            _repositoryToUnbind = null;
+            _selectedRepositoryId = Guid.Empty;
+            _bindError = _unbindError = _syncError = null;
+        }
         _loading = true;
         _error = null;
         var board = await Api.GetBoard(BoardId);
+        if (version != _loadVersion) return;
         if (!board.Ok)
         {
             _error = board.Error;
@@ -158,8 +246,21 @@
         }
 
         _board = board.Value;
-        var result = await Api.GetBoardRepositories(BoardId);
-        if (result.Ok)
+        var repositories = Api.GetBoardRepositories(BoardId);
+        var settings = Api.GetAgentSettings(BoardId);
+        await Task.WhenAll(repositories, settings, Access.EnsureCoversAsync([BoardId]));
+        if (version != _loadVersion) return;
+        var result = await repositories;
+        var agent = await settings;
+        _agent = agent.Value;
+        _agentError = agent.Error;
+        if (_agent is not null) _mode = _agent.Mode;
+        if (result.Forbidden)
+        {
+            _repositories = [];
+            _available = [];
+        }
+        else if (result.Ok)
         {
             _repositories = result.Value!.Where(repository => repository.IsBound).ToList();
             _available = result.Value!.Where(repository => !repository.IsBound).ToList();
@@ -167,9 +268,43 @@
         else
             _error = result.Error;
 
-        await Access.EnsureCoversAsync([BoardId]);
-        _canManage = Permissions.CanManageGit(Access.For(BoardId));
+        _canManage = !result.Forbidden && Permissions.CanManageGit(Access.For(BoardId));
         _loading = false;
+    }
+
+    private static string ModeLabel(AgentMode mode) => mode == AgentMode.Local ? "Локальная модель" : "По подписке";
+
+    private void ChooseMode(AgentMode mode)
+    {
+        _mode = mode;
+        _agentError = null;
+    }
+
+    private async Task SaveAgent()
+    {
+        if (!_canManage || _savingAgent || _agent is null || _agent.Mode == _mode ||
+            (_mode == AgentMode.Local && _agent.LocalModel is null) ||
+            (_mode == AgentMode.Subscription && _agent.SubscriptionModel is null)) return;
+        var version = _loadVersion;
+        _savingAgent = true;
+        _agentError = null;
+        try
+        {
+            var result = await Api.UpdateAgentSettings(BoardId, new UpdateAgentSettingsRequest(_mode));
+            if (version != _loadVersion) return;
+            if (!result.Ok)
+            {
+                _agentError = result.Error;
+                return;
+            }
+            _agent = result.Value!;
+            _mode = _agent.Mode;
+            Toasts.Ok("Настройки OpenCode сохранены");
+        }
+        finally
+        {
+            _savingAgent = false;
+        }
     }
 
     private string? RepositoryName(Guid id) => id == Guid.Empty

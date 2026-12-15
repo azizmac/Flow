@@ -44,6 +44,10 @@ internal sealed class UserCreateCommandHandler(IUserRepository users, IAccountSe
         searchIndex.Enqueue(SearchSourceType.User, user.Id, boardId: null, SearchIndexOperation.Upsert);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return UserCreateResult.Success(user.ToResponse());
+        var delivery = await accounts.SendInvitationAsync(user.Id, cancellationToken);
+        return UserCreateResult.Success(user.ToResponse() with
+        {
+            InvitationSent = delivery == InvitationDelivery.Disabled ? null : delivery == InvitationDelivery.Sent
+        });
     }
 }

@@ -17,6 +17,8 @@ public sealed class FakeVisionEmbeddingGenerator(int dimensions = 512) : IVision
 
     public int QueryCalls { get; private set; }
 
+    public Action? OnRequest { get; set; }
+
     public int ImageCalls { get; private set; }
 
     public string? LastQuery { get; private set; }
@@ -24,6 +26,7 @@ public sealed class FakeVisionEmbeddingGenerator(int dimensions = 512) : IVision
     public Task<float[]> EmbedQueryAsync(string query, CancellationToken cancellationToken)
     {
         QueryCalls++;
+        OnRequest?.Invoke();
         LastQuery = query;
 
         // Именно упавшая задача, а не синхронный бросок: настоящий клиент асинхронный, и вызывающий

@@ -2,11 +2,12 @@
   "name": "flow-editor",
   "version": "1.0.0",
   "private": true,
-  "description": "Сборка Markdown-редактора Flow (CodeMirror 6) в ../wwwroot/js/flow-editor.js",
+  "description": "Сборка Markdown-редактора Flow (CodeMirror 6) для Flow.Api",
   "type": "module",
   "scripts": {
-    "build": "esbuild flow-editor.src.js --bundle --minify --format=iife --target=es2020 --outfile=../wwwroot/js/flow-editor.js",
-    "check": "npm run build && git diff --exit-code -- ../wwwroot/js/flow-editor.js"
+    "bundle": "esbuild flow-editor.src.js --bundle --minify --format=iife --target=es2020",
+    "build": "npm run bundle -- --outfile=../../Flow.Api/wwwroot/js/flow-editor.js",
+    "check": "git ls-files --error-unmatch -- ../../Flow.Api/wwwroot/js/flow-editor.js && npm run bundle -- --outfile=node_modules/.cache/flow-editor.js && git diff --no-index --stat --exit-code -- ../../Flow.Api/wwwroot/js/flow-editor.js node_modules/.cache/flow-editor.js"
   },
   "dependencies": {
     "@codemirror/commands": "6.8.1",

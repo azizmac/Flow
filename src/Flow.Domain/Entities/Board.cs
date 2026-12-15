@@ -43,6 +43,8 @@ public sealed partial class Board
     /// <summary>Private — проект видят только участники и глобальные Admin/Owner (этап 4B); у старых проектов Open.</summary>
     public BoardVisibility Visibility { get; private set; }
 
+    public AgentMode AgentMode { get; private set; } = AgentMode.Local;
+
     public IReadOnlyCollection<Status> Statuses => _statuses;
 
     /// <summary>Типы задач проекта, включая архивные (docs/TZ_task_model.md §1).</summary>
@@ -133,6 +135,17 @@ public sealed partial class Board
     }
 
     public void Rename(string name) => Name = ValidateName(name);
+
+    public bool SetAgentMode(AgentMode mode)
+    {
+        if (!Enum.IsDefined(mode))
+            throw new ArgumentException("Неизвестный режим OpenCode.", nameof(mode));
+        if (AgentMode == mode)
+            return false;
+
+        AgentMode = mode;
+        return true;
+    }
 
     public void SetVisibility(BoardVisibility visibility) =>
         Visibility = Enum.IsDefined(visibility)

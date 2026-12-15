@@ -26,6 +26,8 @@ using Microsoft.AspNetCore.ResponseCompression;
 // до конфигурации не доезжала, и джоба молча шла в базу из appsettings. Поймано запуском, не рассуждением.
 var migrateOnly = args.Contains("--migrate");
 var builder = WebApplication.CreateBuilder(migrateOnly ? args.Where(a => a != "--migrate").ToArray() : args);
+if (!builder.Environment.IsDevelopment())
+    StartupSecrets.Validate(builder.Configuration);
 
 // Режим «только миграции»: `dotnet Flow.Api.dll --migrate` прогоняет ТЕ ЖЕ hosted-службы, что и обычный
 // старт, и завершается. Именно те же — отдельной копии логики миграций не существует и разойтись ей не с чем.
@@ -151,6 +153,7 @@ app.UseResponseCompression();
 app.MapStaticAssets().AllowAnonymous();
 app.UseCors(clientCorsPolicy);
 app.UseAuthentication();
+app.UsePasswordChangeGate();
 app.UseAuthorization();
 // Обязателен для Razor Components; ставится после аутентификации.
 app.UseAntiforgery();

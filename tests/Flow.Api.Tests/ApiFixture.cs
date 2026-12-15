@@ -42,6 +42,9 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>Хостинг в памяти: живые GitHub/GitLab тесты не дёргают.</summary>
     public FakeGitProviderClient Git { get; } = new();
 
+    /// <summary>Для проверки клиентского протокола оставляем GitProviderClient и изолируем сам HTTP.</summary>
+    public HttpMessageHandler? GitTransport { get; init; }
+
     public async Task InitializeAsync()
     {
         await _container.StartAsync();
@@ -51,12 +54,15 @@ public sealed class ApiFixture : IAsyncLifetime
             builder.UseSetting("ConnectionStrings:Postgres", _container.GetConnectionString());
             builder.UseSetting("Auth:Issuer", Issuer);
             builder.UseSetting("Auth:UseEphemeralKeys", "true");
+            builder.UseSetting("Smtp:Enabled", "false");
             // Поиск включён (дефолт приложения), но без фонового воркера и с заведомо недоступным
             // эмбеддером: тесты проверяют HTTP-поверхность и деградацию, а не качество выдачи,
             // и не должны зависеть от того, поднят ли llama-server на машине.
             builder.UseSetting("Search:Indexing:Enabled", "false");
             builder.UseSetting("Search:Embeddings:QueryEndpoint", "http://localhost:1/v1");
             builder.UseSetting("Scm:PublicBaseUrl", "https://flow.example.com");
+            if (GitTransport is not null)
+                builder.UseSetting("Scm:WorkerEnabled", "false");
 
             builder.ConfigureTestServices(services =>
             {
@@ -64,7 +70,10 @@ public sealed class ApiFixture : IAsyncLifetime
                 // Вложения кладутся в память: поднимать MinIO ради проверки кодов ответа незачем,
                 // сам S3-клиент проверяется отдельным интеграционным тестом.
                 services.AddSingleton<IFileStorage>(Storage);
-                services.AddSingleton<IGitProviderClient>(Git);
+                if (GitTransport is null)
+                    services.AddSingleton<IGitProviderClient>(Git);
+                else
+                    services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(() => GitTransport));
 
                 services
                     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

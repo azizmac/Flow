@@ -1,0 +1,28 @@
+<div class="agent-model" role="status">
+    @if (Settings is { LocalModel: null, SubscriptionModel: null })
+    {
+        <span class="agent-notice">OpenCode недоступен. Администратору нужно подключить модель на сервере Flow.</span>
+    }
+    else if (Settings is { Mode: AgentMode.Local, LocalModel: null })
+    {
+        <span class="agent-notice">Локальная модель не настроена. Обратитесь к администратору проекта.</span>
+    }
+    else if (Settings.Mode == AgentMode.Local)
+    {
+        <span>Локальная модель · <code>@Settings.LocalModel</code></span>
+    }
+    else if (Settings.SubscriptionModel is { } model)
+    {
+        <span>По подписке · <code>@model</code></span>
+        <span class="agent-notice">@ExternalNotice</span>
+    }
+    else
+    {
+        <span class="agent-notice">Подписка недоступна. Администратор может подключить её на сервере через OpenCode CLI или выбрать локальную модель для проекта.</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public AgentSettingsResponse Settings { get; set; } = default!;
+    [Parameter, EditorRequired] public string ExternalNotice { get; set; } = "";
+}

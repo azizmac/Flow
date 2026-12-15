@@ -22,14 +22,59 @@ html, body {
     -webkit-font-smoothing: antialiased;
 }
 
-/* ---------- Экран ----------
-   Тот же экран, что у служебных состояний клиента (.auth-screen в app.css): тёмный фон, карточка по центру. */
+/* ---------- Экран ---------- */
 .login {
+    --crest: #f2f2ef;
+    isolation: isolate;
     min-height: 100vh;
+    min-height: 100svh;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     padding: var(--space-6) var(--space-4);
     background: var(--bg-deep);
+}
+
+.auth-waves {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    color: var(--crest);
+    background: radial-gradient(ellipse at 68% 63%, #133965, transparent 64%),
+                linear-gradient(170deg, var(--bg-deep), #071c33);
+}
+.auth-waves canvas {
+    display: block;
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 82%;
+}
+.auth-waves.ready svg { display: none; }
+.auth-waves svg { display: block; width: 100%; height: 100%; }
+.auth-wave-far { transform: translateX(-58%); }
+.auth-wave-main { transform: translateX(-4%); }
+.auth-wave-near { transform: translateX(-70%); }
+
+/* На телефоне поверхность воды видна под формой. */
+@media (max-aspect-ratio: 3/4) {
+    .auth-waves canvas { height: clamp(114px, 46vh - 135px, 360px); }
+    .auth-waves svg { position: absolute; bottom: 0; height: 36%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .auth-wave-far { animation: auth-wave 34s linear -19.72s infinite; }
+    .auth-wave-main { animation: auth-wave 23s linear -.92s infinite; }
+    .auth-wave-near { animation: auth-wave 29s linear -8.7s infinite reverse; }
+}
+@keyframes auth-wave {
+    from { transform: translateX(0); }
+    to { transform: translateX(-100%); }
+}
+@media (forced-colors: active) {
+    .auth-waves { display: none; }
 }
 
 .login-card {
@@ -54,7 +99,7 @@ html, body {
     height: 30px;
     display: block;
     flex: none;
-    color: #F2F2EF;
+    color: var(--crest);
 }
 
 .login-mark svg { width: 100%; height: 100%; display: block; }
@@ -77,8 +122,9 @@ html, body {
 
 .login-hint {
     margin: 0;
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
     font-size: var(--text-sm);
+    line-height: 1.4;
 }
 
 /* ---------- Поле ----------
@@ -152,8 +198,15 @@ html, body {
 }
 
 .ds-field-row input::placeholder {
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
     font-weight: var(--fw-medium);
+}
+
+@media (max-width: 440px) {
+    .login { padding: var(--space-4) var(--space-3) min(12svh, 68px); }
+    .login-card { padding: var(--space-5) var(--space-4); gap: var(--space-4); }
+    .ds-field-row input { font-size: 18px; }
+    .login-form { gap: var(--space-3); }
 }
 
 .ds-field-error {
@@ -193,101 +246,18 @@ html, body {
     .ds-btn:hover { background: var(--accent-hover); }
 }
 
-/* Вторичные варианты — только на странице смены пароля: «Оставить как есть» и кнопки предупреждения. */
+/* Отсрочка смены пароля для приглашённых пользователей. */
 .ds-btn.ghost {
     background: transparent;
     color: var(--text-secondary);
     box-shadow: inset 0 0 0 1px var(--border);
 }
 
-.ds-btn.danger {
-    background: transparent;
-    color: var(--danger);
-    box-shadow: inset 0 0 0 1px rgba(226, 96, 79, 0.45);
-}
-
 @media (hover: hover) and (pointer: fine) {
     .ds-btn.ghost:hover { background: rgba(255, 255, 255, 0.05); color: var(--text-primary); }
-    .ds-btn.danger:hover { background: var(--danger-soft); }
 }
 
-/* «Оставить пароль как есть» стоит под основной формой и не спорит с ней. */
-.login-keep { margin-top: calc(var(--space-2) * -1); }
-
-/* ---------- Предупреждение «Оставить как есть» ----------
-   Рисуется сервером сразу открытым, поэтому появление — CSS-анимация на входе: подложка проявляется,
-   карточка «встаёт» из 96% и небольшого сдвига, знак внимания один раз толкается (без бесконечной пульсации —
-   предупреждение должно читаться, а не мигать). Всё на transform/opacity, ≤ 300 мс, кривая --ease-out. */
-.auth-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    display: grid;
-    place-items: center;
-    padding: var(--space-4);
-    background: rgba(4, 18, 14, 0.62);
-    backdrop-filter: blur(3px);
-    animation: scrim-in 200ms ease-out;
-}
-
-.auth-dialog {
-    width: 100%;
-    max-width: 440px;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-6);
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--r-xl);
-    box-shadow: var(--shadow-modal);
-    transform-origin: 50% 60%;
-    animation: dialog-in 260ms var(--ease-out);
-}
-
-.auth-dialog-icon {
-    width: 44px;
-    height: 44px;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    color: var(--danger);
-    background: var(--danger-soft);
-    animation: nudge 420ms var(--ease-out) 120ms backwards;
-}
-
-.auth-dialog-title {
-    margin: 0;
-    font: var(--fw-black) 20px/1.2 var(--font-display);
-    letter-spacing: var(--tracking-display);
-}
-
-.auth-dialog-text p {
-    margin: 0 0 var(--space-2);
-    font-size: var(--text-sm);
-    line-height: 1.5;
-    color: var(--text-secondary);
-}
-
-.auth-dialog-text .auth-dialog-risk { margin: 0; color: var(--text-primary); font-weight: var(--fw-semibold); }
-
-.auth-dialog-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
-    margin-top: var(--space-2);
-}
-
-.auth-dialog-actions .ds-btn { height: var(--control-h-md); padding: 0 var(--space-4); text-decoration: none; }
-
-@keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: none; } }
-@keyframes nudge {
-    0% { opacity: 0; transform: scale(0.6); }
-    60% { opacity: 1; transform: scale(1.08); }
-    100% { transform: none; }
-}
+.login-skip { margin-top: calc(var(--space-2) * -1); }
 
 /* ---------- Фокус с клавиатуры ----------
    Кольцо акцентом — то же правило, что у клиента: на тёмном фоне белое кольцо сливается с текстом. */
@@ -301,6 +271,4 @@ html, body {
     .ds-btn:active { transform: none; }
     .ds-field.error .ds-field-row { animation: none; }
     .ds-field-row::after { transition: none; }
-    .auth-dialog { animation: scrim-in 150ms ease-out; }
-    .auth-dialog-icon { animation: none; }
 }

@@ -28,7 +28,7 @@ REGISTRY_PULL_USERNAME|secret|-|Read-only логин, которым серве�
 REGISTRY_PULL_PASSWORD|secret|-|Read-only access token для pull на сервере
 
 # ---- Хост ----
-DEPLOY_DIR|var|-|Каталог установки на сервере: compose-файлы, docker/{ai,data}, .env, backups. По умолчанию /opt/flow. Пользователь раннера должен иметь в нём право записи и состоять в группе docker
+DEPLOY_DIR|var|-|Каталог установки на сервере с compose-файлами, docker/{ai,data,caddy,opencode}, .env и backups. По умолчанию /opt/flow. Пользователь раннера должен иметь в нём право записи и состоять в группе docker
 DEPLOY_TIMEOUT|var|-|Сколько секунд ждать 200 от /health/ready после замены контейнера. По умолчанию 300
 AUTH_ISSUER|var|2|Внешний адрес Flow, который видит браузер (http://server:8080 или https://flow.example.com за прокси). Попадает в claim iss — обязан совпадать с адресом, по которому открывают вход
 API_PORT|var|-|Порт api на сервере. По умолчанию 8080
@@ -61,6 +61,26 @@ BOOTSTRAP_EMAIL|var|-|Почта первичной учётной записи
 BOOTSTRAP_USERNAME|var|-|Логин первичной учётной записи
 BOOTSTRAP_FIRST_NAME|var|-|Имя владельца
 BOOTSTRAP_LAST_NAME|var|-|Фамилия владельца
+
+# ---- OpenCode ----
+OPENCODE_SERVER_PASSWORD|secret|-|Пароль HTTP API OpenCode. Включает агент на хосте. Обязателен для внешнего CLI и подписки
+OPENCODE_API_URL|var|-|Адрес для Flow.Api. С http://opencode:4096 CI запускает встроенный сервер, с другим адресом использует внешний
+OPENCODE_WORKSPACE_ROOT|var|-|Пустой каталог для сессий на стороне OpenCode, по умолчанию /workspaces
+SMTP_ENABLED|var|-|Включить приглашения на электронную почту
+SMTP_HOST|var|-|SMTP-сервер
+SMTP_PORT|var|-|Порт SMTP STARTTLS
+SMTP_FROM|var|-|Адрес отправителя приглашений
+SMTP_USERNAME|var|-|Логин SMTP
+SMTP_PASSWORD|secret|-|Пароль SMTP
+OPENCODE_IMAGE|var|-|Образ встроенного OpenCode v2
+OPENCODE_PORT|var|-|Порт встроенного сервера на хосте, по умолчанию 4096
+OPENCODE_BIND|var|-|Адрес привязки порта встроенного сервера, по умолчанию 127.0.0.1
+OPENCODE_PROVIDER_ID|var|-|Идентификатор провайдера локальной модели, по умолчанию lmstudio
+OPENCODE_CUSTOM_LOCAL_PROVIDER|var|-|Явно доверенный локальный провайдер, если используется другой сервер моделей
+OPENCODE_MODEL_ID|var|-|Идентификатор локальной модели
+OPENCODE_SUBSCRIPTION_PROVIDER_ID|var|-|Провайдер подписки, авторизованный через OpenCode CLI
+OPENCODE_SUBSCRIPTION_MODEL_ID|var|-|Идентификатор модели по подписке
+OPENCODE_TIMEOUT_SECONDS|var|-|Время ожидания ответа OpenCode в секундах
 
 # ---- Поиск и ИИ ----
 SEARCH_ENABLED|var|-|Выключатель поиска целиком

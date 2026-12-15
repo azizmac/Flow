@@ -31,6 +31,8 @@ public sealed class SearchFixture : IAsyncLifetime
 
     public FakeEmbeddingGenerator Embedder { get; } = new();
 
+    public FakeReranker Reranker { get; } = new();
+
     public InMemoryFileStorage Storage { get; } = new();
 
     /// <summary>Визуальная модель тоже фейковая: проверяется индексация картинок, а не качество модели.</summary>
@@ -60,6 +62,7 @@ public sealed class SearchFixture : IAsyncLifetime
         services.AddLogging();
         // До AddFlowInfrastructure: там эмбеддер регистрируется через TryAdd, и фейк остаётся за нами.
         services.AddSingleton<IEmbeddingGenerator>(Embedder);
+        services.AddSingleton<IReranker>(Reranker);
         services.AddSingleton<IVisionEmbeddingGenerator>(Vision);
         services.AddFlowInfrastructure(configuration);
         services.AddFlowApplication();

@@ -1,5 +1,6 @@
 ﻿using System.Security.Claims;
 using Flow.Auth.Data;
+using Flow.Auth.Security;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -20,6 +21,7 @@ namespace Flow.Auth.Controllers;
 [AllowAnonymous]
 public sealed class AuthorizationController(
     UserManager<ApplicationUser> users,
+    PasswordChangePolicy passwordPolicy,
     IOpenIddictApplicationManager applications,
     IOpenIddictScopeManager scopes) : Controller
 {
@@ -62,9 +64,10 @@ public sealed class AuthorizationController(
         }
 
         var user = await users.GetUserAsync(result.Principal);
-        if (user is null || await users.IsLockedOutAsync(user))
+        if (user is null or { RequiresEmailConfirmation: true, EmailConfirmed: false }
+            || await users.IsLockedOutAsync(user))
         {
-            // Деактивирован после того, как cookie была выдана: гасим cookie и отказываем.
+            // Состояние аккаунта могло измениться после выдачи cookie.
             await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
             return Forbid(
                 authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
@@ -75,8 +78,7 @@ public sealed class AuthorizationController(
                 }));
         }
 
-        // Пароль задан не самим человеком (bootstrap, админ, сброс): код не выдаём, пока не сменит.
-        if (user.MustChangePassword)
+        if (passwordPolicy.RequiresChange(user, result.Principal))
         {
             var authorizeUrl = Request.PathBase + Request.Path + QueryString.Create(Request.HasFormContentType ? Request.Form : Request.Query);
             return Redirect("/account/change-password?ReturnUrl=" + Uri.EscapeDataString(authorizeUrl));
@@ -104,12 +106,13 @@ public sealed class AuthorizationController(
         if (request.IsAuthorizationCodeGrantType() || request.IsRefreshTokenGrantType())
         {
             // Principal из кода / refresh-токена уже проверен OpenIddict. Пользователя перечитываем:
-            // деактивированный (lockout) не должен получить новые токены.
+            // Смена адреса сбрасывает подтверждение и меняет stamp cookie, но не отзывает refresh-токен.
             var result = await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
             var subject = result.Principal?.GetClaim(Claims.Subject);
             var user = subject is null ? null : await users.FindByIdAsync(subject);
 
-            if (user is null || await users.IsLockedOutAsync(user))
+            if (user is null or { RequiresEmailConfirmation: true, EmailConfirmed: false }
+                || await users.IsLockedOutAsync(user) || passwordPolicy.RequiresOwnerChange(user))
             {
                 return Forbid(
                     authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,

@@ -61,8 +61,8 @@
     <ChildContent>
         <label class="pop-search" @onclick:stopPropagation>
             <Icon Name="search" Size="14" />
-            <input id="@_inputId" placeholder="@Placeholder" value="@_query" autocomplete="off" spellcheck="false"
-                   @oninput="OnInput" @onkeydown="OnKey" />
+            <input id="@_inputId" placeholder="@Placeholder" autocomplete="off" spellcheck="false"
+                   @bind="_query" @bind:event="oninput" @bind:after="OnInput" @onkeydown="OnKey" />
         </label>
         @if (_results is null)
         {
@@ -143,11 +143,7 @@
             await Toggle();
     }
 
-    private void OnInput(ChangeEventArgs e)
-    {
-        _query = e.Value?.ToString() ?? string.Empty;
-        _ = SearchAsync(_query);
-    }
+    private void OnInput() => _ = SearchAsync(_query);
 
     private async Task SearchAsync(string query)
     {

@@ -192,7 +192,7 @@ public sealed class CodeFlowTests(AuthFixture auth)
         return JsonDocument.Parse(body).RootElement.Clone();
     }
 
-    private static async Task<(HttpStatusCode Status, JsonElement Body)> RefreshAsync(HttpClient client, string refreshToken)
+    internal static async Task<(HttpStatusCode Status, JsonElement Body)> RefreshAsync(HttpClient client, string refreshToken)
     {
         using var response = await client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {

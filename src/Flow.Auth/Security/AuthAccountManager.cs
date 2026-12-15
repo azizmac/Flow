@@ -9,8 +9,11 @@ namespace Flow.Auth.Security;
 /// <see cref="IAccountService"/>. Прямой аналог прежнего admin-API AccountsController: та же нормализация
 /// username/email и тот же маппинг ошибок Identity (дубликат → UsernameTaken/EmailTaken, прочее → Invalid).
 /// </summary>
-public sealed class AuthAccountManager(UserManager<ApplicationUser> users) : IAccountService
+public sealed class AuthAccountManager(UserManager<ApplicationUser> users, EmailInvitations invitations) : IAccountService
 {
+    public Task<InvitationDelivery> SendInvitationAsync(Guid id, CancellationToken cancellationToken) =>
+        invitations.SendAsync(id, cancellationToken);
+
     public async Task<AccountResult> CreateAsync(Guid id, string username, string email, string password, CancellationToken cancellationToken)
     {
         if (id == Guid.Empty)
@@ -24,7 +27,8 @@ public sealed class AuthAccountManager(UserManager<ApplicationUser> users) : IAc
             Id = id,
             UserName = Normalize(username),
             Email = Normalize(email),
-            EmailConfirmed = true,
+            EmailConfirmed = !invitations.Enabled,
+            RequiresEmailConfirmation = invitations.Enabled,
             LockoutEnabled = true,
             MustChangePassword = true
         };
@@ -59,11 +63,19 @@ public sealed class AuthAccountManager(UserManager<ApplicationUser> users) : IAc
         if (existing is not null && existing.Id != id)
             return AccountResult.EmailTaken($"Email '{normalized}' is already taken.");
 
+        if (string.Equals(user.Email, normalized, StringComparison.OrdinalIgnoreCase))
+            return AccountResult.Success();
+        if (user.RequiresEmailConfirmation && user.EmailConfirmed && !invitations.Enabled)
+            return AccountResult.Invalid("Для смены адреса необходимо включить отправку писем.");
+
         var result = await users.SetEmailAsync(user, normalized);
         if (!result.Succeeded)
             return ToResult(result);
 
-        // Подтверждения почты нет (SMTP — вне ТЗ), поэтому новый адрес сразу считается подтверждённым.
+        // Для старых аккаунтов сохраняем прежний вход. При исправлении адреса приглашённого
+        // SetEmailAsync меняет security stamp, старое приглашение больше не действует.
+        if (user.RequiresEmailConfirmation)
+            return AccountResult.Success();
         user.EmailConfirmed = true;
         result = await users.UpdateAsync(user);
         return result.Succeeded ? AccountResult.Success() : ToResult(result);

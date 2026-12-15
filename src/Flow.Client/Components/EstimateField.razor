@@ -8,15 +8,15 @@
     <div class="est-edit">
         <label class="est-part" title="Story points">
             <input @key="_revision" class="est-input pts @(_pointsInvalid ? "invalid" : "")" inputmode="decimal" placeholder="—"
-                   value="@_points" disabled="@Disabled" aria-label="Story points"
-                   @oninput="e => _points = e.Value?.ToString() ?? string.Empty"
+                   @bind="_points" disabled="@Disabled" aria-label="Story points"
+                   @bind:event="oninput"
                    @onkeydown="OnKey" @onblur="Commit" />
             <span class="est-unit">SP</span>
         </label>
         <label class="est-part" title="Оценка времени: 1д 2ч 30м (1д = 8ч)">
             <input @key="_revision" class="est-input time @(_timeInvalid ? "invalid" : "")" placeholder="1д 2ч"
-                   value="@_time" disabled="@Disabled" aria-label="Оценка времени"
-                   @oninput="e => _time = e.Value?.ToString() ?? string.Empty"
+                   @bind="_time" disabled="@Disabled" aria-label="Оценка времени"
+                   @bind:event="oninput"
                    @onkeydown="OnKey" @onblur="Commit" />
         </label>
     </div>

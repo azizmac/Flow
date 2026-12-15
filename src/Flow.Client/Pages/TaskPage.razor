@@ -14,7 +14,7 @@
 
 <PageTitle>@(_task?.Code ?? "Задача") — Flow</PageTitle>
 
-<div class="topbar">
+<div class="topbar task-topbar">
     <div class="topbar-left">
         <a class="topbar-back" href="@BackHref" title="К задачам проекта"><Icon Name="arrow-left" Size="18" /></a>
         <div class="topbar-crumbs">
@@ -71,8 +71,8 @@ else if (_task is not null && _board is not null)
                 @if (_editingTitle)
                 {
                     <div class="task-page-title">
-                        <input id="tp-title" value="@_title" maxlength="500"
-                               @oninput="e => _title = e.Value?.ToString() ?? string.Empty"
+                        <input id="tp-title" aria-label="Название задачи" @bind="_title" maxlength="500"
+                               @bind:event="oninput"
                                @onkeydown="OnTitleKey" @onblur="CommitTitle" />
                     </div>
                 }
@@ -82,6 +82,13 @@ else if (_task is not null && _board is not null)
                          role="@(CanEdit ? "button" : null)" tabindex="@(CanEdit ? 0 : -1)"
                          @onclick="StartTitleEdit" @onkeydown="OnTitleActivate">@_task.Title</div>
                 }
+            </div>
+            <div class="task-mobile task-status">
+                @{ var currentStatus = _board.Statuses.FirstOrDefault(x => x.Id == _task.StatusId); }
+                <span class="status-pill"><span class="sd" style="background:@StatusColors.For(currentStatus?.Type)"></span>@(currentStatus?.Name ?? "—")</span>
+                <button type="button" class="icon-lnk" @onclick='() => Browser.FocusAsync("tp-fields")'>
+                    Все поля<Icon Name="chevron-down" Size="14" />
+                </button>
             </div>
             @if (Shows("description"))
             {
@@ -138,7 +145,7 @@ else if (_task is not null && _board is not null)
         <div class="task-page-side">
             <div class="side-card">
                 <div class="meta-grid narrow">
-                    <div class="meta-k">Статус</div>
+                    <div class="meta-k" id="tp-fields" tabindex="-1">Статус</div>
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                         @if (CanEdit)
                         {
@@ -203,7 +210,7 @@ else if (_task is not null && _board is not null)
                 }
                 </div>
             }
-            <SimilarTasks TaskId="_task.Id" />
+            <SimilarTasks BoardId="_task.BoardId" TaskId="_task.Id" />
             @if (CanEdit)
             {
                 <button type="button" class="icon-lnk danger task-delete" @onclick="() => _deleting = true"><Icon Name="trash" Size="14" />Удалить задачу</button>

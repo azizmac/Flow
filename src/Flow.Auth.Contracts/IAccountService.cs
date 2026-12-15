@@ -11,6 +11,9 @@ public interface IAccountService
     /// <summary>Id задаёт вызывающий: учётная запись и профиль User должны совпадать по ключу.</summary>
     Task<AccountResult> CreateAsync(Guid id, string username, string email, string password, CancellationToken cancellationToken);
 
+    /// <summary>Вызывать после сохранения профиля. Сбой почты не отменяет создание учётной записи.</summary>
+    Task<InvitationDelivery> SendInvitationAsync(Guid id, CancellationToken cancellationToken);
+
     Task<AccountResult> ChangeUsernameAsync(Guid id, string username, CancellationToken cancellationToken);
 
     Task<AccountResult> ChangeEmailAsync(Guid id, string email, CancellationToken cancellationToken);
@@ -23,6 +26,8 @@ public interface IAccountService
 
     Task EnableAsync(Guid id, CancellationToken cancellationToken);
 }
+
+public enum InvitationDelivery { Disabled, Sent, Failed, Cooldown }
 
 public enum AccountResultStatus
 {

@@ -30,34 +30,60 @@ input, textarea { font-family: inherit; }
 #app { height: 100%; }
 
 /* ---------- Blazor boot / error scaffolding ---------- */
-.loading-progress {
-    position: absolute;
-    display: block;
-    width: 8rem;
-    height: 8rem;
-    inset: 20vh 0 auto 0;
-    margin: 0 auto;
+/* Волна повторяет границу двух половин знака Flow. */
+.flow-wave {
+    display: inline-block;
+    flex: none;
+    overflow: hidden;
+    border-radius: 50%;
+    background: #f2f4f1;
+    vertical-align: middle;
 }
-.loading-progress circle {
-    fill: none;
-    stroke: rgba(255, 255, 255, 0.12);
-    stroke-width: 0.6rem;
-    transform-origin: 50% 50%;
-    transform: rotate(-90deg);
-}
-.loading-progress circle:last-child {
-    stroke: var(--accent);
-    stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%;
-    transition: stroke-dasharray 0.05s ease-in-out;
-}
-.loading-progress-text {
-    position: absolute;
-    text-align: center;
-    font-weight: var(--fw-bold);
+.flow-boot {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 20px;
+    background: var(--bg-deep);
     color: var(--text-secondary);
-    inset: calc(20vh + 3.25rem) 0 auto 0.2rem;
+    font: var(--fw-medium) 14px/20px var(--font-text);
 }
-.loading-progress-text:after { content: var(--blazor-load-percentage-text, "Загрузка"); }
+.flow-boot .flow-wave { width: 80px; height: 80px; }
+.flow-ready ~ .flow-boot { visibility: hidden; opacity: 0; }
+
+@keyframes flow-current {
+    from { transform: translateX(0); }
+    to { transform: translateX(-100%); }
+}
+@keyframes flow-tide {
+    0%, 100% { transform: translateY(2px); }
+    29% { transform: translateY(-4px); }
+    54% { transform: translateY(3px); }
+    77% { transform: translateY(-1px); }
+}
+@keyframes flow-swell {
+    from { transform: scaleY(.82); }
+    to { transform: scaleY(1.12); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .flow-wave-water { animation: flow-tide 5.7s ease-in-out infinite; }
+    .flow-wave-back { animation: flow-current 3.25s linear -.6s infinite reverse; }
+    .flow-wave-swell {
+        transform-origin: 50% 42px;
+        animation: flow-swell 1.85s ease-in-out -.7s infinite alternate;
+    }
+    .flow-wave-front { animation: flow-current 2.1s linear infinite; }
+    .flow-wave-depth { animation: flow-current 4.8s linear infinite; }
+    .flow-ready ~ .flow-boot {
+        transition: opacity 160ms ease-out, visibility 0s 160ms;
+    }
+    .flow-ready ~ .flow-boot .flow-wave * { animation-play-state: paused; }
+}
 
 #blazor-error-ui {
     color-scheme: light only;
@@ -1581,7 +1607,7 @@ a.sb-me:active { transform: scale(0.98); }
 .user-job, .user-mail { font: var(--fw-medium) 12.5px var(--font-text); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-row .ds-iconbtn { color: rgba(255, 255, 255, 0.4); }
 /* Строки въезжают лесенкой при появлении (загрузка, «Все», поиск): --i — номер строки, срезанный
-   на 12, чтобы длинный список не заставлял ждать хвост. fill-mode backwards — как у .stagger. */
+   на 12, чтобы длинный список не заставлял ждать хвост. После появления transform снимается. */
 .user-rows > .user-row { animation: rise 260ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 20ms); }
 
 /* ---------- Роль в строке (RolePicker) ----------
@@ -1791,19 +1817,14 @@ a.sb-me:active { transform: scale(0.98); }
 .who-sub { font: var(--fw-medium) 11.5px var(--font-text); color: var(--text-tertiary); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.task-row { color: inherit; text-decoration: none; }
 
-/* ---------- Stagger entrance (декоративно) ---------- */
-.stagger > * { animation: rise 250ms var(--ease-out) backwards; }
-.stagger > *:nth-child(1) { animation-delay: 0ms; }
-.stagger > *:nth-child(2) { animation-delay: 30ms; }
-.stagger > *:nth-child(3) { animation-delay: 60ms; }
-.stagger > *:nth-child(4) { animation-delay: 90ms; }
-.stagger > *:nth-child(5) { animation-delay: 120ms; }
-.stagger > *:nth-child(6) { animation-delay: 150ms; }
-.stagger > *:nth-child(7) { animation-delay: 180ms; }
-.stagger > *:nth-child(8) { animation-delay: 210ms; }
-.stagger > *:nth-child(n+9) { animation-delay: 240ms; }
-/* fill-mode: backwards, а не both: с both карточка после анимации сохраняет вычисленный
-   transform (matrix(1,0,0,1,0,0) — не «none») и остаётся containing block для fixed-поповеров. */
+/* На переходах двигается только заголовок. Слой с меню и диалогами остаётся на месте. */
+@media (prefers-reduced-motion: no-preference) {
+    .main > .topbar :is(h2, .topbar-title), .projects-page h1 { animation: flow-heading 200ms var(--ease-out); }
+    /* Один переход при открытии списка. Фильтрация и переименование меняют отдельные строки. */
+    .tasks-grid { animation: flow-list-in 180ms var(--ease-out); }
+}
+@keyframes flow-heading { from { opacity: 0.4; transform: translateY(4px); } }
+@keyframes flow-list-in { from { opacity: 0.35; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* ---------- Skeletons (состояние загрузки) ----------
@@ -2024,7 +2045,8 @@ a.task-row { color: inherit; text-decoration: none; }
     .role-opt-check { transform: none; }
     .pop, .pop.in { transform: none; }
     .drawer, .drawer.in { transition: none; }
-    .stagger > * { animation: none; }
+    .gs-pop { animation: none; }
+    .search-clear:active, .search-mode:active { transform: none; }
     .seg-btn.on { animation: none; }
     .seg-btn.on .sd { transform: none; }
     .task-row.flash { animation: none; }
@@ -2774,6 +2796,7 @@ a.task-row { color: inherit; text-decoration: none; }
 .cal-day.other { opacity: 0.55; }
 .cal-day.today { border-color: var(--accent); }
 .cal-date { color: var(--text-secondary); font: var(--fw-bold) 12px var(--font-display); }
+.cal-date .cal-weekday, .cal-day-menu, .cal-agenda { display: none; }
 .cal-day.today .cal-date { color: var(--accent); }
 .cal-zone { display: flex; flex-direction: column; gap: 3px; min-height: 20px; flex: 1; }
 .cal-chip {

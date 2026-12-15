@@ -1,6 +1,7 @@
 ﻿using System.Text;
 using Flow.Application.Abstractions;
 using Flow.Application.Features.Search;
+using Flow.Domain.Entities;
 using Flow.Infrastructure.Persistence;
 using Flow.Shared.Contracts.Search;
 using Microsoft.EntityFrameworkCore;
@@ -29,9 +30,37 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
         c."ModelVersion" = @model
             AND c."SourceType" = ANY(@types)
             AND (@boardId::uuid IS NULL OR c."BoardId" = @boardId)
-            AND (@visible::uuid[] IS NULL OR c."BoardId" IS NULL OR c."BoardId" = ANY(@visible))
+            AND (@visible::uuid[] IS NULL OR c."SourceType" = 4 OR c."BoardId" = ANY(@visible))
+            AND (@excludedTaskId::uuid IS NULL OR c."SourceType" <> 1 OR c."SourceId" <> @excludedTaskId)
             AND (@includeArchived OR c."IsClosed" = false)
             AND (@since::timestamptz IS NULL OR c."SourceUpdatedAt" >= @since)
+        """;
+
+    // Воркер может отставать. Чанк допустим только пока источник существует в том же проекте.
+    // Это проверяется до LIMIT каждой ветки, включая картинки, а не при обогащении готовой страницы.
+    // После переноса старый текст может содержать поля, недоступные уже в новом проекте.
+    private const string CurrentSource =
+        """
+        AND CASE c."SourceType"
+            WHEN 1 THEN EXISTS (
+                SELECT 1 FROM "TaskItems" t
+                WHERE t."Id" = c."SourceId" AND t."BoardId" = c."BoardId")
+            WHEN 2 THEN EXISTS (
+                SELECT 1 FROM "TaskComments" m JOIN "TaskItems" t ON t."Id" = m."TaskId"
+                WHERE m."Id" = c."SourceId" AND t."BoardId" = c."BoardId")
+            WHEN 3 THEN EXISTS (
+                SELECT 1 FROM "Boards" b
+                WHERE b."Id" = c."SourceId" AND b."Id" = c."BoardId")
+            WHEN 4 THEN c."BoardId" IS NULL AND EXISTS (
+                SELECT 1 FROM "Users" u WHERE u."Id" = c."SourceId" AND u."Status" <> 2)
+            WHEN 5 THEN EXISTS (
+                SELECT 1 FROM "Attachments" a JOIN "TaskItems" t ON t."Id" = a."TaskId"
+                WHERE a."Id" = c."SourceId" AND a."BoardId" = t."BoardId" AND t."BoardId" = c."BoardId")
+            WHEN 6 THEN EXISTS (
+                SELECT 1 FROM "GitDevelopmentLinks" l JOIN "TaskItems" t ON t."Id" = l."TaskId"
+                WHERE l."Id" = c."SourceId" AND l."Kind" IN (1, 2) AND t."BoardId" = c."BoardId")
+            ELSE false
+        END
         """;
 
     /// <summary>
@@ -40,10 +69,20 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
     /// </summary>
     private const string TaskFilter =
         """
-        AND (@assignee::uuid IS NULL OR ti."AssigneeId" = @assignee)
+        AND c."SourceType" = 1 AND ti."BoardId" = c."BoardId"
+            AND (@assignee::uuid IS NULL OR ti."AssigneeId" = @assignee)
             AND (@statuses::uuid[] IS NULL OR ti."StatusId" = ANY(@statuses))
             AND (NOT @overdue OR (ti."DueDate" IS NOT NULL AND ti."DueDate" < CURRENT_DATE AND c."IsClosed" = false))
         """;
+
+    public async Task<(User? Actor, TaskItem? Task)> RefreshAccessAsync(Guid actorId, Guid? taskId, CancellationToken cancellationToken)
+    {
+        var actor = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == actorId, cancellationToken);
+        var task = taskId is { } id && actor is { IsActive: true }
+            ? await db.TaskItems.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, cancellationToken)
+            : null;
+        return (actor, task);
+    }
 
     public async Task<SearchPage> SearchAsync(SearchCriteria criteria, CancellationToken cancellationToken)
     {
@@ -73,7 +112,9 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
             rows = await db.Database.SqlQueryRaw<SearchRow>(sql, parameters).ToListAsync(cancellationToken);
         }
 
-        return new SearchPage(rows.Select(ToHit).ToArray(), rows.Count == 0 ? 0 : (int)rows[0].Total);
+        var total = rows.Count == 0 ? 0 : (int)rows[0].Total;
+        // Для пустой страницы SQL возвращает одну строку только ради Total.
+        return new SearchPage(criteria.Offset >= total || criteria.Limit == 0 ? [] : rows.Select(ToHit).ToArray(), total);
     }
 
     private static string BuildSql(bool useVector, bool useText, bool taskFilters, bool useVision)
@@ -86,7 +127,7 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
             ? "\"SearchChunks\" c JOIN \"TaskItems\" ti ON ti.\"Id\" = c.\"SourceId\""
             : "\"SearchChunks\" c";
 
-        var filter = taskFilters ? CommonFilter + "\n    " + TaskFilter : CommonFilter;
+        var filter = CommonFilter + "\n    " + (taskFilters ? TaskFilter : CurrentSource);
         // Визуальная половина ищет среди чанков своей модели: это другое векторное пространство,
         // и отделено оно единственным признаком — версией модели в чанке.
         var visionFilter = filter.Replace("@model", "@visionModel");
@@ -100,7 +141,7 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
             sql.Append(
                 $"""
                  vector_hits AS (
-                     SELECT v."Id", row_number() OVER (ORDER BY v.distance) AS rank
+                     SELECT v."Id", row_number() OVER (ORDER BY v.distance, v."Id") AS rank
                      FROM (
                          SELECT c."Id", c."Embedding" <=> @query AS distance
                          FROM {source}
@@ -123,7 +164,7 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
             sql.Append(
                 $"""
                  vision_hits AS (
-                     SELECT v."Id", row_number() OVER (ORDER BY v.distance) AS rank
+                     SELECT v."Id", row_number() OVER (ORDER BY v.distance, v."Id") AS rank
                      FROM (
                          SELECT c."Id", c."Embedding" <=> @visionQuery AS distance
                          FROM {source}
@@ -144,12 +185,12 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
             sql.Append(
                 $"""
                  text_hits AS (
-                     SELECT t."Id", row_number() OVER (ORDER BY t.text_rank DESC) AS rank
+                     SELECT t."Id", row_number() OVER (ORDER BY t.text_rank DESC, t."Id") AS rank
                      FROM (
                          SELECT c."Id", ts_rank_cd(c."Tsv", tsq) AS text_rank
                          FROM {source}, websearch_to_tsquery('russian', @text) tsq
                          WHERE {filter} AND c."Tsv" @@ tsq
-                         ORDER BY ts_rank_cd(c."Tsv", tsq) DESC
+                         ORDER BY ts_rank_cd(c."Tsv", tsq) DESC, c."Id"
                          LIMIT @textTopN
                      ) t
                  )
@@ -168,7 +209,7 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
                      SELECT c."Id" AS id, 0.0 AS score
                      FROM {source}
                      WHERE {filter}
-                     ORDER BY c."SourceUpdatedAt" DESC
+                     ORDER BY c."SourceUpdatedAt" DESC, c."Id"
                      LIMIT @vectorTopN
                  )
                  """);
@@ -193,7 +234,10 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
                 SELECT DISTINCT ON (c."SourceType", c."SourceId")
                        c."SourceType", c."SourceId", c."BoardId", c."Content", c."SourceUpdatedAt", c."IsClosed", c."ModelVersion", m.score
                 FROM merged m JOIN "SearchChunks" c ON c."Id" = m.id
-                ORDER BY c."SourceType", c."SourceId", m.score DESC
+                ORDER BY c."SourceType", c."SourceId", m.score DESC, c."Id"
+            ),
+            totals AS (
+                SELECT count(*) AS n FROM best
             )
             SELECT b."SourceType" AS "SourceType",
                    b."SourceId" AS "SourceId",
@@ -210,8 +254,8 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
                    b."Content" AS "Content",
                    b."IsClosed" AS "IsClosed",
                    {isVisual} AS "IsVisual",
-                   count(*) OVER () AS "Total"
-            FROM best b
+                   totals.n AS "Total"
+            FROM best b CROSS JOIN totals
             LEFT JOIN "TaskItems" ti ON b."SourceType" = 1 AND ti."Id" = b."SourceId"
             LEFT JOIN "TaskComments" cm ON b."SourceType" = 2 AND cm."Id" = b."SourceId"
             LEFT JOIN "TaskItems" ct ON ct."Id" = cm."TaskId"
@@ -221,9 +265,9 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
             LEFT JOIN "TaskItems" att ON att."Id" = at."TaskId"
             LEFT JOIN "GitDevelopmentLinks" sl ON b."SourceType" = 6 AND sl."Id" = b."SourceId"
             LEFT JOIN "TaskItems" slt ON slt."Id" = sl."TaskId"
-            WHERE b."SourceType" <> 4 OR u."Status" <> 2
-            ORDER BY b.score DESC, b."SourceUpdatedAt" DESC
-            LIMIT @limit OFFSET @offset
+            ORDER BY b.score DESC, b."SourceUpdatedAt" DESC, b."SourceType", b."SourceId"
+            LIMIT GREATEST(1, @limit)
+            OFFSET (SELECT GREATEST(0, LEAST(@offset, n - 1)) FROM totals)
             """);
 
         return sql.ToString();
@@ -250,6 +294,7 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
             new("model", embedder.ModelVersion),
             new("types", NpgsqlDbType.Array | NpgsqlDbType.Integer) { Value = criteria.Types.Select(type => (int)type).ToArray() },
             new("boardId", NpgsqlDbType.Uuid) { Value = (object?)criteria.BoardId ?? DBNull.Value },
+            new("excludedTaskId", NpgsqlDbType.Uuid) { Value = (object?)criteria.ExcludedTaskId ?? DBNull.Value },
             // Видимые проекты — в общем условии обеих половин (и в HNSW, и в GIN): фильтр после слияния съел бы окно.
             new("visible", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = (object?)criteria.VisibleBoardIds?.ToArray() ?? DBNull.Value },
             new("includeArchived", criteria.IncludeArchived),
@@ -292,7 +337,7 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
     /// и модель здесь не нужна вовсе. Сначала ближайшие чанки по HNSW, потом свёртка в задачи:
     /// иначе DISTINCT ON пришлось бы считать по всей таблице и индекс не работал бы.
     /// </summary>
-    public async Task<IReadOnlyList<SearchHit>> FindSimilarAsync(Guid taskId, int limit, IReadOnlyCollection<Guid>? visibleBoardIds, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<SearchHit>> FindSimilarAsync(Guid taskId, Guid boardId, int limit, CancellationToken cancellationToken)
     {
         var parameters = new NpgsqlParameter[]
         {
@@ -301,7 +346,7 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
             new("limit", Math.Max(1, limit)),
             // Запас на свёртку: у длинной задачи несколько чанков, и после DISTINCT ON их станет меньше.
             new("scan", Math.Max(1, limit) * 5),
-            new("visible", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = (object?)visibleBoardIds?.ToArray() ?? DBNull.Value }
+            new("boardId", boardId)
         };
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -314,10 +359,11 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
         var rows = await db.Database.SqlQueryRaw<SearchRow>(
             """
             WITH source AS (
-                SELECT "Embedding" FROM "SearchChunks"
-                WHERE "SourceType" = 1 AND "SourceId" = @taskId AND "ModelVersion" = @model
-                  AND "Embedding" IS NOT NULL
-                ORDER BY "ChunkIndex"
+                SELECT c."Embedding" FROM "SearchChunks" c
+                JOIN "TaskItems" t ON t."Id" = c."SourceId" AND t."BoardId" = c."BoardId"
+                WHERE c."SourceType" = 1 AND c."SourceId" = @taskId AND c."ModelVersion" = @model
+                  AND c."BoardId" = @boardId AND c."Embedding" IS NOT NULL
+                ORDER BY c."ChunkIndex"
                 LIMIT 1
             ),
             near AS (
@@ -329,7 +375,10 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
                   AND c."Embedding" IS NOT NULL
                   AND c."IsClosed" = false
                   AND c."SourceId" <> @taskId
-                  AND (@visible::uuid[] IS NULL OR c."BoardId" = ANY(@visible))
+                  AND c."BoardId" = @boardId
+                  AND EXISTS (
+                      SELECT 1 FROM "TaskItems" t JOIN "Statuses" s ON s."Id" = t."StatusId"
+                      WHERE t."Id" = c."SourceId" AND t."BoardId" = @boardId AND NOT s."IsFinal")
                   AND EXISTS (SELECT 1 FROM source)
                 ORDER BY c."Embedding" <=> (SELECT "Embedding" FROM source)
                 LIMIT @scan
@@ -353,7 +402,7 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
                    false AS "IsVisual",
                    count(*) OVER () AS "Total"
             FROM best b JOIN "TaskItems" ti ON ti."Id" = b."SourceId"
-            ORDER BY b.distance
+            ORDER BY b.distance, b."SourceId"
             LIMIT @limit
             """,
             parameters).ToListAsync(cancellationToken);
@@ -394,7 +443,7 @@ internal sealed class SearchQueryRepository(FlowDbContext db, IEmbeddingGenerato
         /// <summary>Лучший чанк — визуальный: в реранкер такая находка не идёт.</summary>
         public bool IsVisual { get; init; }
 
-        /// <summary>Одинаковый во всех строках: count(*) OVER () до LIMIT.</summary>
+        /// <summary>Количество доступных источников до разбиения на страницы.</summary>
         public long Total { get; init; }
     }
 }

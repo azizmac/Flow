@@ -214,12 +214,15 @@ public class SearchQueryTests(SearchFixture fixture)
 
         var first = await SearchAsync("антресоли", board.Id, SearchMode.Text, limit: 2);
         var second = await SearchAsync("антресоли", board.Id, SearchMode.Text, limit: 2, offset: 2);
+        var pastEnd = await SearchAsync("антресоли", board.Id, SearchMode.Text, limit: 2, offset: 4);
 
         Assert.Equal(2, first!.Items.Count);
         Assert.Single(second!.Items);
         // Total не зависит от страницы: это размер всей найденной выдачи, а не текущего куска.
         Assert.Equal(3, first.Total);
         Assert.Equal(3, second.Total);
+        Assert.Equal(3, pastEnd!.Total);
+        Assert.Empty(pastEnd.Items);
         Assert.Empty(first.Items.Select(i => i.SourceId).Intersect(second.Items.Select(i => i.SourceId)));
     }
 
@@ -372,6 +375,40 @@ public class SearchQueryTests(SearchFixture fixture)
     }
 
     [Fact]
+    public async Task Explicit_Board_Overrides_Inline_Project_And_Direct_Code_In_Task_Title()
+    {
+        var board = await CreateBoardAsync();
+        var other = await CreateBoardAsync();
+        var own = await CreateTaskAsync(board.Id, "Запуск резервирования");
+        var foreign = await CreateTaskAsync(other.Id, "Запуск резервирования");
+        await fixture.DrainIndexingAsync();
+
+        var response = await SearchAsync($"Запуск резервирования проект:{other.Key} {foreign!.Code}",
+            board.Id, SearchMode.Hybrid, [SearchSourceType.Task]);
+        Assert.Null(response!.Intent.TaskId);
+        Assert.Empty(response.Intent.Filters);
+        Assert.Equal(own!.Id, Assert.Single(response.Items).SourceId);
+        Assert.Equal(1, response.Total);
+    }
+
+    [Fact]
+    public async Task Pinned_Task_Takes_One_Slot_Only_On_First_Page()
+    {
+        var board = await CreateBoardAsync();
+        var other = await CreateTaskAsync(board.Id, "Резервирование склада");
+        var pinned = await CreateTaskAsync(board.Id, "Резервирование товара");
+        await fixture.DrainIndexingAsync();
+
+        var text = $"{pinned!.Code} резервирование";
+        var first = await SearchAsync(text, board.Id, SearchMode.Text, limit: 1);
+        var second = await SearchAsync(text, board.Id, SearchMode.Text, limit: 1, offset: 1);
+        Assert.Equal(pinned.Id, Assert.Single(first!.Items).SourceId);
+        Assert.Equal(other!.Id, Assert.Single(second!.Items).SourceId);
+        Assert.Equal(2, first.Total);
+        Assert.Equal(2, second.Total);
+    }
+
+    [Fact]
     public async Task Similar_Tasks_Are_Closest_By_Vector_And_Exclude_The_Task_Itself()
     {
         var board = await CreateBoardAsync();
@@ -383,14 +420,8 @@ public class SearchQueryTests(SearchFixture fixture)
         var similar = await fixture.SendAsync(new SimilarTasksQuery(Owner, source!.Id, 10));
 
         Assert.NotNull(similar);
-        // Похожие ищутся по всей базе, а не внутри проекта: дубль обычно и заводят в соседнем.
-        // Поэтому проверяется не место в списке, а порядок «близкая выше далёкой». База общая для всех тестов, и
-        // соседние классы кладут свои задачи про накладные: далёкая в окно из MaxLimit (10) может и не попасть —
-        // тогда она дальше всего окна, куда вошла близкая, и порядок тоже соблюдён.
-        Assert.DoesNotContain(similar!, item => item.SourceId == source.Id);
-        var nearHit = Assert.Single(similar!, item => item.SourceId == near!.Id);
-        if (similar!.SingleOrDefault(item => item.SourceId == far!.Id) is { } farHit)
-            Assert.True(nearHit.Score > farHit.Score, $"близкая {nearHit.Score:F3} должна быть выше далёкой {farHit.Score:F3}");
+        Assert.Equal([near!.Id, far!.Id], similar.Select(i => i.SourceId));
+        Assert.True(similar[0].Score > similar[1].Score);
     }
 
     [Fact]

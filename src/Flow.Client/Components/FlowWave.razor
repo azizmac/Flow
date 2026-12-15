@@ -1,0 +1,35 @@
+@* Период волны совпадает с шириной viewBox, поэтому на стыке цикла контур непрерывен.
+   Статус загрузки озвучивает родитель. *@
+<svg class="flow-wave" viewBox="0 0 80 80" width="56" height="56" aria-hidden="true" focusable="false">
+    <defs>
+        <linearGradient id="@(_waveId)-water" gradientUnits="userSpaceOnUse" x1="0" y1="35" x2="0" y2="81">
+            <stop stop-color="#6ac2ff" />
+            <stop offset=".19" stop-color="#367dfa" />
+            <stop offset=".5" stop-color="var(--brand-blue, #2451d6)" />
+            <stop offset="1" stop-color="#102e95" />
+        </linearGradient>
+        <linearGradient id="@(_waveId)-crest" gradientUnits="userSpaceOnUse" x1="0" x2="80" spreadMethod="repeat">
+            <stop stop-color="#d5faff" stop-opacity="0" />
+            <stop offset=".1" stop-color="#f8ffff" />
+            <stop offset=".29" stop-color="#9de4ff" stop-opacity=".12" />
+            <stop offset=".48" stop-color="#9de4ff" stop-opacity=".2" />
+            <stop offset=".61" stop-color="#efffff" />
+            <stop offset=".8" stop-color="#85cfff" stop-opacity=".1" />
+            <stop offset="1" stop-color="#d5faff" stop-opacity="0" />
+        </linearGradient>
+    </defs>
+    <g class="flow-wave-water">
+        <path class="flow-wave-back" fill="#70aaf7" fill-opacity=".5"
+              d="M0 39 C18 24 24 49 40 39 S62 54 80 39 S104 49 120 39 S142 54 160 39 V90 H0Z" />
+        <g class="flow-wave-swell">
+            <path class="flow-wave-front" fill="url(#@(_waveId)-water) #2451d6" stroke="url(#@(_waveId)-crest)" stroke-width="1.8"
+                  d="M0 42 C12 20 25 62 40 43 S68 64 80 42 S105 62 120 43 S148 64 160 42 V100 H0Z" />
+        </g>
+        <path class="flow-wave-depth" fill="#101d80" fill-opacity=".19"
+              d="M0 56 C24 44 56 68 80 56 S136 68 160 56 V90 H0Z" />
+    </g>
+</svg>
+
+@code {
+    private readonly string _waveId = $"flow-wave-{Guid.NewGuid():N}";
+}

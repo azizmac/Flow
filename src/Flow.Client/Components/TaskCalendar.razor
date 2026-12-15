@@ -13,6 +13,10 @@
         <DsButton Variant="secondary" Size="sm" OnClick="GoToday">Сегодня</DsButton>
         <DsIconButton Icon="arrow-left" Size="28" Title="Вперёд" Class="cal-next" OnClick="() => Shift(1)" />
         <span class="cal-title">@Title</span>
+        @if (!_week && _chips.Count > 0)
+        {
+            <label class="cal-agenda"><input type="checkbox" /> Задачи по дням</label>
+        }
         @if (_truncated)
         {
             <span class="hint">Показаны первые 1000 задач — сузьте фильтр.</span>
@@ -39,7 +43,33 @@
                     var d = day;
                     var hidden = HiddenCount(d);
                     <div class="cal-day @(d.Month != _anchor.Month && !_week ? "other" : "") @(d == Today ? "today" : "")">
-                        <div class="cal-date">@d.Day</div>
+                        <div class="cal-date">
+                            <span class="cal-weekday">@Ru.WeekdaysShort[d.DayNumber % 7]</span>
+                            @d.Day
+                        </div>
+                        @* В узкой ячейке месяца открываем список дня. Даты и выбор недели остаются общими. *@
+                        @if (!_week && _chips.Any(c => c.Day == d))
+                        {
+                            <div class="cal-day-menu">
+                                <TaskListMenu Label="@Ru.DateOnlyShort(d)" Right="@(d.DayNumber % 7 >= 4)">
+                                    <Trigger>
+                                        <span>@d.Day</span>
+                                        <span class="cal-count">@_chips.Count(c => c.Day == d)</span>
+                                        <span class="sr-only"> задач, @Ru.DateOnlyShort(d)</span>
+                                    </Trigger>
+                                    <ChildContent>
+                                        <div class="tasks-project-info">@Ru.DateOnlyShort(d)</div>
+                                        @foreach (var entry in _chips.Where(c => c.Day == d))
+                                        {
+                                            <MudMenuItem Class="pop-item cal-option" OnClick="() => OnOpen.InvokeAsync(entry.Task)">
+                                                <span class="code">@entry.Task.Code</span>
+                                                <span>@entry.Task.Title</span>
+                                            </MudMenuItem>
+                                        }
+                                    </ChildContent>
+                                </TaskListMenu>
+                            </div>
+                        }
                         <MudDropZone T="CalendarChip" Identifier="@Key(d)" Class="cal-zone" />
                         @if (hidden > 0)
                         {

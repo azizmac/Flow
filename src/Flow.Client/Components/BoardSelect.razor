@@ -43,8 +43,8 @@
         {
             <label class="pop-search" @onclick:stopPropagation>
                 <Icon Name="search" Size="14" />
-                <input id="@_searchId" placeholder="Найти проект…" value="@_search" autocomplete="off" spellcheck="false"
-                       @oninput="e => _search = e.Value?.ToString() ?? string.Empty" />
+                <input id="@_searchId" placeholder="Найти проект…" @bind="_search" autocomplete="off" spellcheck="false"
+                       @bind:event="oninput" />
             </label>
         }
         @if (AllowAll)

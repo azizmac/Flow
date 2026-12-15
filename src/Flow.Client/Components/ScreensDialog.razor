@@ -40,8 +40,8 @@
                 var row = _fields[i];
                 <div class="tt-row sc-row" @key="row.Field">
                     <span class="sc-name">@ScreenLayout.FieldLabel(_board, row.ToDto())</span>
-                    <input class="sc-section" value="@row.Section" maxlength="40" placeholder="раздел" aria-label="Раздел перед полем"
-                           @oninput="e => row.Section = e.Value?.ToString()" />
+                    <input class="sc-section" @bind="row.Section" maxlength="40" placeholder="раздел" aria-label="Раздел перед полем"
+                           @bind:event="oninput" />
                     @if (CanBeRequired(row.Field))
                     {
                         <DsCheckbox Value="row.Required" ValueChanged="v => row.Required = v" Class="sc-req" Label="обязательное" />

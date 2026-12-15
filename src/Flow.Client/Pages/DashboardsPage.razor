@@ -6,16 +6,16 @@
 
 <PageTitle>Дашборды — Flow</PageTitle>
 
-<div class="topbar">
+<div class="topbar dashboards-topbar">
     <div class="topbar-left">
         <h1 class="topbar-title">Дашборды</h1>
     </div>
     <div class="topbar-right">
-        <DsButton Variant="primary" Size="sm" Icon="plus" OnClick="() => _creating = true">Дашборд</DsButton>
+        <DsButton Variant="primary" Size="sm" Icon="plus" OnClick="() => _creating = true">Создать</DsButton>
     </div>
 </div>
 
-<div class="content">
+<div class="content dashboards-content">
     @if (_error is not null)
     {
         <div class="empty"><div class="empty-title">@_error</div></div>
@@ -28,7 +28,7 @@
     {
         <div class="empty">
             <div class="empty-title">Дашбордов пока нет</div>
-            <div>Дашборд собирает на одном экране списки, счётчики и графики по задачам — свои или для всей команды.</div>
+            <div>Соберите на одном экране задачи и графики для себя или всей команды.</div>
             <DsButton Variant="primary" Size="md" Icon="plus" OnClick="() => _creating = true">Создать дашборд</DsButton>
         </div>
     }

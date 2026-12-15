@@ -54,8 +54,17 @@ public sealed class UserRepository(FlowDbContext db) : IUserRepository
             .ToListAsync(cancellationToken);
     }
 
+    public Task LockRoleChangesAsync(CancellationToken cancellationToken)
+    {
+        if (db.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Смена роли требует транзакции.");
+        // Одна область ролей на БД. Проверку выполняем следующим запросом (свежий snapshot READ COMMITTED).
+        return db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(1179406167, 1)", cancellationToken);
+    }
+
     public Task<int> CountByRoleAsync(UserRole role, CancellationToken cancellationToken) =>
-        db.Users.CountAsync(u => u.Role == role, cancellationToken);
+        db.Users.CountAsync(u => u.Role == role && u.Status != UserStatus.Deactivated, cancellationToken);
 
     public void Add(User user) => db.Users.Add(user);
 

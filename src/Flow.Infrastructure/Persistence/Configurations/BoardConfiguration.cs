@@ -30,6 +30,8 @@ public sealed class BoardConfiguration : IEntityTypeConfiguration<Board>
         // Open = 0 — у всех существующих проектов: после миграции каждый видит ровно то, что видел.
         builder.Property(b => b.Visibility).IsRequired();
 
+        builder.Property(b => b.AgentMode).IsRequired().HasDefaultValue(AgentMode.Local);
+
         builder.Navigation(b => b.Statuses).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(b => b.Tasks).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(b => b.TaskTypes).UsePropertyAccessMode(PropertyAccessMode.Field);

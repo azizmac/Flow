@@ -35,5 +35,8 @@ public enum ProjectPermission
     ManageTaskTemplates = 16,
 
     /// <summary>Создавать ветки и PR на хостинге из карточки задачи (docs/TZ_git_integration.md §8, этап 5D): Developer и выше.</summary>
-    WriteGit = 17
+    WriteGit = 17,
+
+    /// <summary>Запуск агента на снимках привязанных репозиториев. По умолчанию только Admin проекта.</summary>
+    RunAgent = 18
 }

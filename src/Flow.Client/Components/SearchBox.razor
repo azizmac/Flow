@@ -5,8 +5,11 @@
 
 <label class="search @(HasValue ? "filled" : "")">
     <Icon Name="search" Size="16" />
-    <input id="@Id" placeholder="@Placeholder" value="@Value" autocomplete="off" spellcheck="false"
-           @oninput="OnInput" @onkeydown="OnKey" @onkeydown:stopPropagation="HasValue" />
+    @* @bind сообщает Blazor, какое значение уже ввёл браузер. Повторная запись value
+       после сетевой задержки переносит курсор в конец строки. *@
+    <input id="@Id" placeholder="@Placeholder" autocomplete="off" spellcheck="false"
+           @bind:get="_text" @bind:set="OnInput" @bind:event="oninput"
+           @onkeydown="OnKey" @onkeydown:stopPropagation="HasValue" />
     @if (HasValue)
     {
         <button type="button" class="search-clear" title="Очистить" aria-label="Очистить поиск" @onclick="Clear">
@@ -26,11 +29,19 @@
     [Parameter] public string? Id { get; set; }
     [Parameter] public EventCallback OnFql { get; set; }
 
-    private bool HasValue => Value.Length > 0;
+    private string _text = "";
+    private bool HasValue => _text.Length > 0;
 
-    private Task OnInput(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+    protected override void OnParametersSet() => _text = Value;
+
+    private Task OnInput(string? value)
+    {
+        // Поле и кнопка очистки реагируют сразу, даже когда страница откладывает обновление списка.
+        _text = value ?? "";
+        return ValueChanged.InvokeAsync(_text);
+    }
 
     private Task OnKey(KeyboardEventArgs e) => e.Key == "Escape" && HasValue ? Clear() : Task.CompletedTask;
 
-    private Task Clear() => ValueChanged.InvokeAsync(string.Empty);
+    private Task Clear() => OnInput(string.Empty);
 }

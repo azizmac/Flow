@@ -15,11 +15,11 @@
 
 <PageTitle>Настройки — Flow</PageTitle>
 
-<div class="topbar">
+<div class="topbar settings-head">
     <div class="topbar-left"><h2>Настройки</h2></div>
 </div>
 
-<div class="content profile">
+<div class="content profile settings">
     <DsTabs Class="settings-tabs" Items="Tabs" Value="@Tab" ValueChanged="SetTab" AriaLabel="Разделы настроек" />
 
     @* Матрица прав — таблица на все наборы: узкая колонка настроек её обрезала бы, поэтому вкладка во всю ширину. *@
@@ -43,9 +43,9 @@
             }
             else
             {
-                <div class="side-card">
-                    <div class="section-title">Боковое меню</div>
-                    <div class="hint">«Авто» сворачивает меню в иконки, когда окно уже 1366px. Стрелка в самом меню меняет режим до перезагрузки страницы.</div>
+                <div class="side-card settings-sidebar">
+                    <div class="section-title">Боковое меню<span class="settings-desktop-note"> на компьютере</span></div>
+                    <div class="hint">В режиме «Авто» на узком экране меню сворачивается до значков. Стрелка в меню меняет режим до перезагрузки страницы.</div>
                     <div class="seg" role="radiogroup" aria-label="Боковое меню">
                         @foreach (var (mode, label) in SidebarModes)
                         {
@@ -57,7 +57,7 @@
 
                 <div class="side-card">
                     <div class="section-title">Стартовая страница</div>
-                    <div class="hint">Что открывается по адресу Flow без пути и сразу после входа. Пункт «Проекты» в меню ведёт на проекты всегда.</div>
+                    <div class="hint">Что открывать после входа и при переходе на главную страницу Flow.</div>
                     <div class="seg" role="radiogroup" aria-label="Стартовая страница">
                         @foreach (var (page, label) in StartPages)
                         {
@@ -69,8 +69,8 @@
 
                 <div class="side-card">
                     <div class="section-title">Список задач</div>
-                    <div class="hint">Сколько задач на странице при открытии экрана «Задачи». Переключатель под таблицей меняет это только до ухода с экрана.</div>
-                    <div class="seg" role="radiogroup" aria-label="Задач на странице">
+                    <div class="hint">Сколько задач показывать на странице. Выбор в самом списке действует до выхода из него.</div>
+                    <div class="seg settings-sizes" role="radiogroup" aria-label="Задач на странице">
                         @foreach (var size in prefs.AllowedTasksPageSizes)
                         {
                             <button type="button" class="seg-btn @(prefs.TasksPageSize == size ? "on" : "")" role="radio" aria-checked="@(prefs.TasksPageSize == size)"
@@ -81,7 +81,7 @@
 
                 <div class="side-card">
                     <div class="section-title">Вид экрана «Задачи»</div>
-                    <div class="hint">Что открывается, когда в адресе нет вида. Переключатель на самом экране меняет вид только для открытой ссылки. Дерево и бэклог — внутри проекта: в «Все проекты» откроется список.</div>
+                    <div class="hint">Этот вид откроется, если в ссылке не указан другой. Дерево и бэклог доступны внутри проекта. Для всех проектов вместо них откроется список.</div>
                     <div class="seg" role="radiogroup" aria-label="Вид экрана задач">
                         @foreach (var (view, label) in TaskViews)
                         {

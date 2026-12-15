@@ -1,4 +1,4 @@
-@* Скелетоны на время загрузки: Kind="cards" — сетка карточек проектов, Kind="rows" — строки списка задач.
+@* Скелетоны на время загрузки: Kind="projects" — список проектов, Kind="cards" — карточки репозиториев.
    Форма повторяет реальный контент, чтобы при подстановке данных ничего не прыгало.
 
    Полосы — MudSkeleton (волна и цвет приходят из темы, Palette.Skeleton); компоновка под наши экраны
@@ -29,6 +29,25 @@
                     </div>
                 }
             </div>
+        </div>
+    }
+    else if (Kind == "projects")
+    {
+        <div class="projects-list projects-loading" aria-hidden="true">
+            <div class="projects-wave"><FlowWave /></div>
+            @for (var i = 0; i < Count; i++)
+            {
+                <div class="project-grid project-line">
+                    <div class="project-identity">
+                        <MudSkeleton Width="@($"{RowWidths[i % RowWidths.Length]}%")" Height="18px" />
+                        <MudSkeleton Width="64px" Height="14px" />
+                    </div>
+                    <MudSkeleton Width="24px" Height="16px" />
+                    <MudSkeleton Width="72%" Height="14px" />
+                    <MudSkeleton Width="56%" Height="14px" />
+                    <MudSkeleton Width="64%" Height="14px" />
+                </div>
+            }
         </div>
     }
     else if (Kind == "cards")
@@ -77,7 +96,7 @@
 </div>
 
 @code {
-    /// <summary>cards — экран проектов, rows — список задач, task — карточка задачи на всю страницу.</summary>
+    /// <summary>projects — проекты, cards — карточки, rows — список задач, task — карточка задачи на всю страницу.</summary>
     [Parameter] public string Kind { get; set; } = "rows";
     [Parameter] public int Count { get; set; } = 4;
 

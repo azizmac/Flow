@@ -12,8 +12,10 @@
 @inject ProjectAccessState Access
 @implements IDisposable
 
-<div class="kb-toolbar">
-    <DsSegmented T="LaneMode" Items="LaneModes" Value="_lanes" ValueChanged="SetLanes" AriaLabel="Дорожки" />
+<div class="kb-toolbar kb-lanes">
+    <div class="kb-modes">
+        <DsSegmented T="LaneMode" Items="LaneModes" Value="_lanes" ValueChanged="SetLanes" AriaLabel="Дорожки" />
+    </div>
     @if (Board is { } board && board.Statuses.Any(s => s.IsFinal))
     {
         <div class="kb-window">
@@ -95,8 +97,8 @@ else
                                     {
                                         @if (_creatingIn == column.Key)
                                         {
-                                            <input id="kb-new" class="kb-new" placeholder="Название и Enter" maxlength="500" value="@_newTitle"
-                                                   @oninput="e => _newTitle = e.Value?.ToString() ?? string.Empty"
+                                            <input id="kb-new" class="kb-new" placeholder="Название и Enter" maxlength="500" @bind="_newTitle"
+                                                   @bind:event="oninput"
                                                    @onkeydown="e => OnNewKey(e, column)" @onblur="() => _creatingIn = null" />
                                         }
                                         else
@@ -240,7 +242,7 @@ else
 
     private BoardResponse? Board => BoardId is { } id ? Boards.FirstOrDefault(b => b.Id == id) : null;
 
-    private string GridStyle => $"grid-template-columns: repeat({Math.Max(1, _columns.Count)}, minmax(240px, 1fr));";
+    private string GridStyle => $"grid-template-columns: repeat({Math.Max(1, _columns.Count)}, minmax(var(--lane-width, 240px), 1fr));";
 
     protected override async Task OnParametersSetAsync()
     {

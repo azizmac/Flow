@@ -26,8 +26,7 @@ internal sealed class TaskRequirementsReviewCommandHandler(
     {
         var actor = await actors.ResolveAsync(request.ActorId, cancellationToken);
         var access = await projectAccess.GetAsync(actor, request.BoardId, cancellationToken);
-        if (!access.CanView)
-            throw new ProjectNotFoundException();
+        AgentRequestGuard.EnsureCanRun(access);
 
         var board = await boards.GetByIdAsync(request.BoardId, cancellationToken)
             ?? throw new ProjectNotFoundException();
@@ -44,6 +43,7 @@ internal sealed class TaskRequirementsReviewCommandHandler(
             permissions.EnsureCanCreateTask(access);
         }
 
+        AgentRequestGuard.CheckMode(board.AgentMode, request.ExpectedMode);
         if ((request.Title?.Length ?? 0) > 200)
             throw new ArgumentException("Название задачи не должно превышать 200 символов.");
         if (string.IsNullOrWhiteSpace(request.Description))
@@ -66,7 +66,7 @@ internal sealed class TaskRequirementsReviewCommandHandler(
                 continue;
             }
 
-            if (repository.LastSyncedCommit is null || repository.SyncState is not
+            if (!repository.IsActive || repository.LastSyncedCommit is null || repository.SyncState is not
                 (GitWorkspaceSyncState.Ready or GitWorkspaceSyncState.Failed))
             {
                 skipped.Add(repository.FullName);
@@ -82,26 +82,20 @@ internal sealed class TaskRequirementsReviewCommandHandler(
         var repositories = available
             .Select(repository => new TaskRequirementsRepository(repository.Id, repository.FullName, repository.LastSyncedCommit!))
             .ToArray();
-        var workspace = await workspaces.CreateAnalysisDirectoryAsync(available, cancellationToken);
-        var roots = repositories
-            .Select(repository => $"{workspace.TrimEnd('/')}/repository-{repository.RepositoryId:N}")
-            .ToArray();
+        var sources = await workspaces.ReadContextAsync(available, $"{request.Title} {request.Description}", cancellationToken);
         var context = JsonSerializer.Serialize(new
         {
             Project = new { board.Name, board.Key },
             Task = new { Title = request.Title?.Trim() ?? string.Empty, Description = request.Description.Trim() },
-            Repositories = repositories.Select((repository, index) => new
+            Repositories = repositories.Select(repository => new
             {
                 repository.FullName,
-                repository.Commit,
-                Alias = $"repository-{repository.RepositoryId:N}",
-                Directory = roots[index]
-            }),
-            SkippedRepositories = skipped
+                repository.Commit
+            })
         });
 
         var answer = await agent.AskAsync(
-            new FlowAgentRequest(workspace, BuildPrompt(context), roots),
+            new FlowAgentRequest(BuildPrompt(context) + "\nФрагменты исходников (JSON):\n" + sources, board.AgentMode),
             cancellationToken);
 
         return new TaskRequirementsResponse(answer.SessionId, answer.Text, repositories, skipped);
@@ -111,18 +105,16 @@ internal sealed class TaskRequirementsReviewCommandHandler(
         Ты помогаешь аналитику составить требования к задаче. Ответь на вопрос: «Что нужно учесть?».
         Анализируй текущий черновик задачи, а не придумывай новую задачу и не реализуй её.
 
-        В рабочем каталоге находятся каталоги repository-<id> со снимками зафиксированных ревизий репозиториев проекта.
-        Их имена, ревизии и разрешённые корневые каталоги перечислены в данных контекста ниже.
+        В конце запроса даны результаты поиска в снимках ревизий репозиториев проекта.
         Из снимков исключены служебные и генерированные файлы, .env, известные файлы
         с учётными данными и символические ссылки. Это не поиск секретов внутри обычного кода.
         Отсутствие файла в снимке не доказывает его отсутствие в исходном репозитории:
         учитывай это ограничение и не делай выводов по исключённым данным.
-        Сначала ознакомься со структурой и README/архитектурной документацией КАЖДОГО доступного
-        репозитория. Только после этого самостоятельно определи, в каких репозиториях и компонентах
+        Сначала изучи переданные фрагменты каждого репозитория. Затем определи, в каких компонентах
         нужно исследовать задачу. Требование может затрагивать сразу несколько кодовых баз:
         проверь их взаимодействие и контракты, если это следует из описания и найденного кода.
 
-        Используй только поиск по файлам и чтение релевантных фрагментов внутри перечисленных корней.
+        Используй только переданные данные. Не запрашивай файлы и не вызывай инструменты.
         Не меняй файлы, не запускай shell-команды, приложения, тесты, сборку, внешние веб-запросы
         или других агентов. Не читай соседние кодовые базы, .git, секреты, токены, .env и приватные ключи.
         Не запрашивай дополнительный ввод через инструменты: вопросы аналитику перечисли в ответе.

@@ -13,10 +13,10 @@
         <Icon Name="search" Size="15" />
         @* data-listnav: пока список открыт, стрелки и Enter принадлежат ему — preventDefault делает
            flow.js синхронно, .NET-обработчик так не успевает (см. MarkdownEditor и flow.js). *@
-        <input id="@_inputId" placeholder="Поиск по задачам…" value="@_query" autocomplete="off" spellcheck="false"
+        <input id="@_inputId" placeholder="Поиск по задачам…" autocomplete="off" spellcheck="false"
                aria-label="Поиск" aria-expanded="@_open" role="combobox" aria-controls="@_popId"
-               data-listnav="@(_open ? "1" : null)"
-               @oninput="OnInput" @onkeydown="OnKeyDown" @onfocus="OnFocus" />
+               data-listnav="@(_open ? "search" : null)"
+               @bind="_query" @bind:event="oninput" @bind:after="RunAsync" @onkeydown="OnKeyDown" @onfocus="OnFocus" />
         @if (_query.Length > 0)
         {
             <button type="button" class="search-clear" title="Очистить" aria-label="Очистить поиск" @onclick="Clear">
@@ -97,6 +97,9 @@
 </div>
 
 @code {
+    [Parameter] public Func<Task<bool>>? OpenMobileSearch { get; set; }
+    [Parameter] public bool FocusOnMount { get; set; }
+
     /// <summary>Меньше двух символов искать бессмысленно: выдача будет из всего подряд.</summary>
     private const int MinQuery = 2;
 
@@ -132,18 +135,19 @@
                 return;
 
             e.Handled = true;
+            if (OpenMobileSearch is not null && await OpenMobileSearch())
+                return;
+
             await Browser.FocusAsync(_inputId, select: true);
         });
     }
 
+    // В мобильном меню поле монтируется заново внутри MudFocusTrap.
+    protected override Task OnAfterRenderAsync(bool firstRender) =>
+        firstRender && FocusOnMount ? Browser.FocusAsync(_inputId, select: true) : Task.CompletedTask;
+
     private IEnumerable<IGrouping<SearchSourceType, SearchResultItem>> Groups =>
         _items.GroupBy(item => item.SourceType).OrderBy(group => Array.IndexOf(GroupOrder, group.Key));
-
-    private async Task OnInput(ChangeEventArgs e)
-    {
-        _query = e.Value?.ToString() ?? "";
-        await RunAsync();
-    }
 
     private async Task RunAsync()
     {
@@ -155,6 +159,13 @@
         var ct = _cts.Token;
 
         var query = _query.Trim();
+        if (query != _lastQuery)
+        {
+            _items = [];
+            _active = -1;
+            _lastQuery = "";
+            _loading = _open;
+        }
         if (query.Length < MinQuery)
         {
             _items = [];
@@ -209,6 +220,10 @@
     {
         switch (e.Key)
         {
+            case "Tab":
+                Close();
+                break;
+
             case "ArrowDown" when _open:
                 _active = _active + 1 > _items.Count ? 0 : _active + 1;
                 break;
@@ -233,9 +248,15 @@
         }
     }
 
-    private void OnFocus()
+    private async Task OnFocus()
     {
-        if (_items.Count > 0 && _query.Trim().Length >= MinQuery)
+        var query = _query.Trim();
+        if (query.Length < MinQuery)
+            return;
+
+        if (query != _lastQuery)
+            await RunAsync();
+        else if (_items.Count > 0)
             _open = true;
     }
 
@@ -260,6 +281,8 @@
 
     private void Close()
     {
+        _cts?.Cancel();
+        _loading = false;
         _open = false;
         _active = -1;
     }

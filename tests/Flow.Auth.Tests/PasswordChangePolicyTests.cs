@@ -5,6 +5,8 @@ using Flow.Auth.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Flow.Auth.Tests;
 
@@ -15,7 +17,7 @@ public sealed class PasswordChangePolicyTests(AuthFixture auth)
     private const string Initial = "initial pass 123";
     private const string Chosen = "chosen by user 456";
 
-    private static string AuthorizeUrl => "/connect/authorize?" + new FormUrlEncodedContent(new Dictionary<string, string>
+    internal static string AuthorizeUrl => "/connect/authorize?" + new FormUrlEncodedContent(new Dictionary<string, string>
     {
         ["client_id"] = "flow-client",
         ["redirect_uri"] = AuthFixture.ClientRedirectUri,
@@ -101,47 +103,62 @@ public sealed class PasswordChangePolicyTests(AuthFixture auth)
     }
 
     [Fact]
-    public async Task Keep_Should_Warn_First_Then_Accept_Risk_And_Continue_Login()
+    public async Task Skip_Allows_Ui_And_OAuth_Only_Until_Next_Login()
     {
-        var account = await auth.CreateAccountAsync("keep-as-is", Initial, mustChangePassword: true);
+        var account = await auth.CreateAccountAsync("skip-once", Initial, mustChangePassword: true);
         using var client = auth.CreateClient();
-        using var login = await LoginPage.PostAsync(client, "keep-as-is", Initial, "/");
+        using var login = await LoginPage.PostAsync(client, account.UserName!, Initial, "/");
         Assert.Equal(ChangePasswordPage.Path, ChangePasswordPage.PathOf(login.Headers.Location!));
 
         using var page = await client.GetAsync(ChangePasswordPage.Path);
-        Assert.Contains("Оставить пароль как есть", await page.Content.ReadAsStringAsync());
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.Contains("Напомнить позже", html);
+        Assert.DoesNotContain("handler=Keep", html);
+        using var blocked = await client.GetAsync("/boards");
+        Assert.Equal(ChangePasswordPage.Path, ChangePasswordPage.PathOf(blocked.Headers.Location!));
 
-        // Первый клик — только предупреждение: флаг на месте, код по-прежнему не выдаётся.
-        using var warning = await ChangePasswordPage.KeepAsync(client, confirm: false, "/connect/authorize?x=1");
-        Assert.Equal(HttpStatusCode.OK, warning.StatusCode);
-        Assert.Contains("риск на себя", await warning.Content.ReadAsStringAsync());
-        await using (var scope = auth.CreateScope())
-        {
-            var pending = await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByIdAsync(account.Id.ToString());
-            Assert.True(pending!.MustChangePassword);
-            Assert.Null(pending.PasswordRiskAcceptedAt);
-        }
-        using (var blocked = await client.GetAsync(AuthorizeUrl))
-            Assert.Equal(ChangePasswordPage.Path, ChangePasswordPage.PathOf(blocked.Headers.Location!));
-
-        // Подтверждение — вход продолжается туда же, куда вела смена пароля, согласие записано.
-        using var accepted = await ChangePasswordPage.KeepAsync(client, confirm: true, "/connect/authorize?x=1");
-        Assert.Equal(HttpStatusCode.Redirect, accepted.StatusCode);
-        Assert.Equal("/connect/authorize?x=1", accepted.Headers.Location!.ToString());
-
+        using var deferred = await ChangePasswordPage.PostActionAsync(client, "Skip", AuthorizeUrl);
+        Assert.Equal(HttpStatusCode.Redirect, deferred.StatusCode);
+        Assert.Equal(AuthorizeUrl, deferred.Headers.Location!.ToString());
+        using var ui = await client.GetAsync("/boards");
+        Assert.Equal(HttpStatusCode.OK, ui.StatusCode);
         using var authorize = await client.GetAsync(AuthorizeUrl);
         Assert.StartsWith(AuthFixture.ClientRedirectUri, authorize.Headers.Location!.ToString());
         Assert.True(QueryHelpers.ParseQuery(authorize.Headers.Location.Query).ContainsKey("code"));
 
-        await using var after = auth.CreateScope();
-        var reloaded = await after.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByIdAsync(account.Id.ToString());
-        Assert.False(reloaded!.MustChangePassword);
-        Assert.NotNull(reloaded.PasswordRiskAcceptedAt);
+        await using var scope = auth.CreateScope();
+        var user = await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByIdAsync(account.Id.ToString());
+        Assert.True(user!.MustChangePassword);
+        Assert.Null(user.PasswordRiskAcceptedAt);
 
-        // Прежний пароль остался рабочим — именно это человек и выбрал.
-        using var fresh = auth.CreateClient();
-        using var again = await LoginPage.PostAsync(fresh, "keep-as-is", Initial, "/");
-        Assert.Equal("/", again.Headers.Location!.ToString());
+        using var logout = await client.PostAsync("/account/logout", null);
+        Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
+        using var again = await LoginPage.PostAsync(client, account.UserName!, Initial, "/");
+        Assert.Equal(ChangePasswordPage.Path, ChangePasswordPage.PathOf(again.Headers.Location!));
+        using var blockedAgain = await client.GetAsync(AuthorizeUrl);
+        Assert.Equal(ChangePasswordPage.Path, ChangePasswordPage.PathOf(blockedAgain.Headers.Location!));
+        using var changed = await ChangePasswordPage.PostAsync(client, Initial, Chosen, Chosen, "/");
+        Assert.Equal("/", changed.Headers.Location!.ToString());
+        using var after = auth.CreateClient();
+        using var final = await LoginPage.PostAsync(after, account.UserName!, Chosen, "/");
+        Assert.Equal("/", final.Headers.Location!.ToString());
+    }
+
+    [Fact]
+    public async Task Skip_Is_Scoped_To_One_Cookie_And_Rejects_External_ReturnUrl()
+    {
+        var account = await auth.CreateAccountAsync("skip-other", Initial, mustChangePassword: true);
+        using var client = auth.CreateClient();
+        using var otherClient = auth.CreateClient();
+        using var login = await LoginPage.PostAsync(client, account.UserName!, Initial);
+        using var otherLogin = await LoginPage.PostAsync(otherClient, account.UserName!, Initial);
+        using var deferred = await ChangePasswordPage.PostActionAsync(client, "Skip", "https://example.net/");
+        Assert.Equal("/", deferred.Headers.Location!.ToString());
+        using var otherUi = await otherClient.GetAsync("/boards");
+        Assert.Equal(ChangePasswordPage.Path, ChangePasswordPage.PathOf(otherUi.Headers.Location!));
+
+        using var otherAuthorize = await otherClient.GetAsync(AuthorizeUrl);
+        Assert.Equal(ChangePasswordPage.Path, ChangePasswordPage.PathOf(otherAuthorize.Headers.Location!));
     }
 
     [Fact]
@@ -164,7 +181,7 @@ public sealed class PasswordChangePolicyTests(AuthFixture auth)
     }
 
     [Fact]
-    public async Task Bootstrap_Seeder_Should_Not_Reflag_Default_Password_After_Accepted_Risk()
+    public async Task Bootstrap_Seeder_Should_Require_New_Password_Even_After_Previous_Acceptance()
     {
         await using var scope = auth.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
@@ -178,9 +195,9 @@ public sealed class PasswordChangePolicyTests(AuthFixture auth)
             await users.UpdateAsync(admin);
 
             await seeder.SeedAsync(CancellationToken.None);
-            Assert.False((await users.FindByNameAsync("admin"))!.MustChangePassword);
+            Assert.True((await users.FindByNameAsync("admin"))!.MustChangePassword);
 
-            // Без согласия стандартный пароль снова требует смены — прежнее правило не ослабло.
+            admin.MustChangePassword = false;
             admin.PasswordRiskAcceptedAt = null;
             await users.UpdateAsync(admin);
             await seeder.SeedAsync(CancellationToken.None);
@@ -193,6 +210,49 @@ public sealed class PasswordChangePolicyTests(AuthFixture auth)
             admin.PasswordRiskAcceptedAt = null;
             await users.UpdateAsync(admin);
         }
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Production_Seeder_Rotates_Only_The_Legacy_Default_Even_When_Already_Flagged(bool legacy, bool flagged)
+    {
+        const string replacement = "strong-configured-test-secret";
+        const string chosen = "independent user password";
+        var account = await auth.CreateAccountAsync($"rotate-{legacy}-{flagged}".ToLowerInvariant(), chosen);
+        await using var scope = auth.CreateScope();
+        var provider = scope.ServiceProvider;
+        var users = provider.GetRequiredService<UserManager<ApplicationUser>>();
+        var hasher = provider.GetRequiredService<IPasswordHasher<ApplicationUser>>();
+        var user = (await users.FindByIdAsync(account.Id.ToString()))!;
+        user.MustChangePassword = flagged;
+        if (legacy)
+        {
+            user.PasswordHash = hasher.HashPassword(user, "admin");
+            user.PasswordRiskAcceptedAt = DateTimeOffset.UtcNow;
+        }
+        Assert.True((await users.UpdateAsync(user)).Succeeded);
+        var originalStamp = user.SecurityStamp;
+        var options = Microsoft.Extensions.Options.Options.Create(
+            new Flow.Auth.Options.BootstrapOptions { Id = user.Id, Password = replacement });
+        var environment = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+            { EnvironmentName = Environments.Production, DisableDefaults = true }).Environment;
+        var seeder = new BootstrapUserSeeder(users, hasher, options, environment, provider.GetRequiredService<ILogger<BootstrapUserSeeder>>());
+
+        Assert.False(await seeder.SeedAsync(CancellationToken.None));
+        await using var verify = auth.CreateScope();
+        var fresh = verify.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var saved = (await fresh.FindByIdAsync(user.Id.ToString()))!;
+        Assert.False(await fresh.CheckPasswordAsync(saved, "admin"));
+        Assert.True(await fresh.CheckPasswordAsync(saved, legacy ? replacement : chosen));
+        Assert.Equal(legacy || flagged, saved.MustChangePassword);
+        Assert.Equal(legacy, originalStamp != saved.SecurityStamp);
+        Assert.Null(saved.PasswordRiskAcceptedAt);
+        var stamp = user.SecurityStamp;
+        Assert.False(await seeder.SeedAsync(CancellationToken.None));
+        Assert.Equal(stamp, user.SecurityStamp);
     }
 
     [Fact]

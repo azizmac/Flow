@@ -38,11 +38,17 @@ internal static class CookieSessionValidator
         var user = id is null ? null : await users.FindByIdAsync(id);
 
         var valid = user is not null
+                    && (!user.RequiresEmailConfirmation || user.EmailConfirmed)
                     && !await users.IsLockedOutAsync(user)
                     && context.Principal?.FindFirst(stampClaim)?.Value == await users.GetSecurityStampAsync(user);
 
         if (valid)
+        {
+            // Проверка уже загрузила пользователя. Передаём решение только текущему запросу.
+            if (services.GetRequiredService<PasswordChangePolicy>().RequiresChange(user!, context.Principal!))
+                context.HttpContext.Items[typeof(PasswordChangePolicy)] = true;
             return;
+        }
 
         context.RejectPrincipal();
         await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);

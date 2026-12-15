@@ -15,13 +15,11 @@ internal sealed partial class InProcessFlowApi
             try
             {
                 return Ok(await mediator.Send(new TaskRequirementsReviewCommand(
-                    await ActorAsync(), request.BoardId, request.Title, request.Description, request.TaskId), ct));
+                    await ActorAsync(), request.BoardId, request.Title, request.Description, request.TaskId, request.ExpectedMode), ct));
             }
-            catch (HttpRequestException)
+            catch (HttpRequestException ex)
             {
-                return ApiResult<TaskRequirementsResponse>.Fail(
-                    "Не удалось получить рекомендации от OpenCode. Проверьте доступность агента и локальной модели.",
-                    HttpStatusCode.BadGateway);
+                return ApiResult<TaskRequirementsResponse>.Fail(ex.Message, HttpStatusCode.BadGateway);
             }
             catch (Exception ex) when (ex is TimeoutException || ex is OperationCanceledException && !ct.IsCancellationRequested)
             {

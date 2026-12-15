@@ -1,23 +1,89 @@
 ﻿@* Sidebar — только для аутентифицированных: AuthorizeRouteView рисует Authorizing/NotAuthorized внутри этого же layout,
    и без сессии сайдбар не должен ни показываться, ни ходить в API. *@
 @inherits LayoutComponentBase
+@implements IAsyncDisposable
 @inject HotkeyService Hotkeys
+@inject IBrowserViewportService Viewport
+@inject NavigationManager Nav
+@inject BrowserInterop Browser
 
 <div class="flow-app">
     <AuthorizeView>
         <Authorized>
-            <Sidebar />
+            <Sidebar MobileOpen="@_menuOpen" OnOpen="OpenMenu" OnDismiss="DismissMenu" />
         </Authorized>
     </AuthorizeView>
-    <div class="main">
+    <div class="main" inert="@_menuOpen">
         @Body
     </div>
 </div>
 
 @code {
+    private readonly Guid _viewportId = Guid.NewGuid();
+    private IDisposable? _menuKeys;
+    private bool _menuOpen;
+    private bool _restoreFocus;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
             await Hotkeys.EnsureRegisteredAsync();
+
+        if (_restoreFocus)
+        {
+            _restoreFocus = false;
+            await Browser.FocusAsync(Sidebar.MoreButtonId);
+        }
+    }
+
+    private async Task OpenMenu()
+    {
+        if (_menuOpen)
+            return;
+
+        _menuOpen = true;
+        Nav.LocationChanged += OnLocationChanged;
+        _menuKeys = Hotkeys.Subscribe(e =>
+        {
+            // Под открытым меню горячие клавиши страницы не должны создавать или сохранять данные.
+            e.Handled = e.Key != "/";
+            return e.Key == "Escape" ? InvokeAsync(DismissMenu) : Task.CompletedTask;
+        });
+
+        // При развороте окна снимаем и ловушку фокуса, и inert с основного экрана.
+        await Viewport.SubscribeAsync(_viewportId, OnResize, new() { NotifyOnBreakpointOnly = false });
+    }
+
+    private Task OnResize(BrowserViewportEventArgs e) =>
+        e.BrowserWindowSize.Width > 1080 ? InvokeAsync(() => CloseMenu(false)) : Task.CompletedTask;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(() => CloseMenu(false));
+
+    private Task DismissMenu() => CloseMenu(true);
+
+    private async Task CloseMenu(bool restoreFocus)
+    {
+        if (!_menuOpen)
+            return;
+
+        _restoreFocus = restoreFocus;
+        _menuOpen = false;
+        StateHasChanged();
+        await UnsubscribeMenuAsync();
+    }
+
+    private async ValueTask UnsubscribeMenuAsync()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        _menuKeys?.Dispose();
+        _menuKeys = null;
+        await Viewport.UnsubscribeAsync(_viewportId);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_menuOpen)
+            await UnsubscribeMenuAsync();
     }
 }

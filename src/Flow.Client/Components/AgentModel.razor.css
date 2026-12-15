@@ -1,0 +1,10 @@
+.agent-model {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+    font: var(--fw-medium) 13px/1.5 var(--font-text);
+}
+.agent-model code { color: var(--text-primary); font-family: var(--font-mono); }
+.agent-notice { color: var(--accent); }

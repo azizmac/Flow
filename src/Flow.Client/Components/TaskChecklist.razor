@@ -29,8 +29,8 @@
                             title="@(item.IsDone ? "Снять отметку" : "Отметить")" />
                 @if (_editingId == item.Id)
                 {
-                    <input id="@_editInputId" class="check-edit" value="@_editText" maxlength="500"
-                           @oninput="e => _editText = e.Value?.ToString() ?? string.Empty" @onkeydown="OnEditKey" @onblur="CommitEdit" />
+                    <input id="@_editInputId" class="check-edit" @bind="_editText" maxlength="500" aria-label="Текст пункта" enterkeyhint="done"
+                           @bind:event="oninput" @onkeydown="OnEditKey" @onblur="CommitEdit" />
                 }
                 else
                 {
@@ -54,8 +54,11 @@
         {
             <div class="subtask-add">
                 <Icon Name="plus" Size="13" />
-                <input id="@_newInputId" class="subtask-input" placeholder="Новый пункт — Enter" maxlength="500" value="@_draft"
-                       disabled="@_busy" autocomplete="off" @oninput="e => _draft = e.Value?.ToString() ?? string.Empty" @onkeydown="OnNewKey" />
+                <input id="@_newInputId" class="subtask-input" placeholder="Новый пункт" title="Добавить пункт по Enter" maxlength="500" @bind="_draft"
+                       disabled="@_busy" autocomplete="off" aria-label="Новый пункт" enterkeyhint="done"
+                       @bind:event="oninput" @onkeydown="OnNewKey" />
+                <button type="button" class="icon-lnk task-mobile" disabled="@(_busy || string.IsNullOrWhiteSpace(_draft))"
+                        aria-label="Добавить пункт" @onclick="AddItem">Добавить</button>
             </div>
         }
     </div>
@@ -124,9 +127,11 @@
         return Send(() => Api.ReorderChecklist(TaskId, new ReorderChecklistRequest(order)));
     }
 
-    private async Task OnNewKey(KeyboardEventArgs e)
+    private Task OnNewKey(KeyboardEventArgs e) => e.Key == "Enter" ? AddItem() : Task.CompletedTask;
+
+    private async Task AddItem()
     {
-        if (e.Key != "Enter" || _busy || _draft.Trim().Length == 0)
+        if (_busy || _draft.Trim().Length == 0)
             return;
 
         var text = _draft.Trim();

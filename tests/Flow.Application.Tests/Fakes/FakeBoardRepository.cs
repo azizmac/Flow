@@ -11,6 +11,9 @@ public sealed class FakeBoardRepository : IBoardRepository
 {
     private readonly List<Board> _boards = [];
 
+    public Task<AgentMode?> GetAgentModeAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(_boards.SingleOrDefault(b => b.Id == id)?.AgentMode);
+
     public Task<Board?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(_boards.SingleOrDefault(b => b.Id == id));
 

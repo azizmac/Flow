@@ -6,14 +6,10 @@ namespace Flow.Application.Features.Agents.Commands.TaskRequirementsReviewComman
 /// <summary>
 /// Обработчик - <see cref="TaskRequirementsReviewCommandHandler"/>
 /// </summary>
-/// <param name="ActorId"></param>
-/// <param name="BoardId"></param>
-/// <param name="Title"></param>
-/// <param name="Description"></param>
-/// <param name="TaskId"></param>
 public sealed record TaskRequirementsReviewCommand(
     Guid ActorId,
     Guid BoardId,
     string Title,
     string Description,
-    Guid? TaskId = null) : IRequest<TaskRequirementsResponse>;
+    Guid? TaskId = null,
+    AgentMode? ExpectedMode = null) : IRequest<TaskRequirementsResponse>;

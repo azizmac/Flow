@@ -10,7 +10,7 @@
     @if (CanManage)
     {
         <div class="gp-new">
-            <DsInput Id="gp-new" Placeholder="Новая группа, например «Бэкенд»" MaxLength="80" Value="@_newName"
+            <DsInput Id="gp-new" Placeholder="Название группы" MaxLength="80" Value="@_newName"
                      ValueChanged="v => _newName = v" OnKeyDown="OnNewKey" />
             <DsButton Variant="primary" Size="sm" Icon="plus" OnClick="Create" Disabled="@(_busy || _newName.Trim().Length == 0)">Создать группу</DsButton>
         </div>
@@ -59,7 +59,8 @@
                         <span>@(user?.FullName ?? "—")</span>
                         @if (CanManage)
                         {
-                            <button type="button" class="gp-x" title="Убрать из группы" disabled="@_busy" @onclick="() => SetMember(g, id, false)">×</button>
+                            <button type="button" class="gp-x" title="Убрать из группы" aria-label="@($"Убрать {user?.FullName} из группы")"
+                                    disabled="@_busy" @onclick="() => SetMember(g, id, false)">×</button>
                         }
                     </span>
                 }

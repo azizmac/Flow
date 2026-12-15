@@ -29,10 +29,8 @@ internal sealed class SimilarTasksQueryHandler(
         if (task is null || !(await projectAccess.GetAsync(actor, task.BoardId, cancellationToken)).CanView)
             return null;
 
-        // Фильтр видимых проектов — внутри HNSW-запроса, а не после: иначе окно ближайших заполнили бы
-        // невидимые задачи, и выдача опустела бы (та же ловушка, что закрыта iterative_scan в общем поиске).
-        var visible = await projectAccess.VisibleBoardIdsAsync(actor, cancellationToken);
-        var hits = await index.FindSimilarAsync(request.TaskId, Math.Clamp(request.Limit, 1, MaxLimit), visible, cancellationToken);
+        // Проект берём у задачи после проверки доступа. В SQL он ограничивает и эталон, и соседей.
+        var hits = await index.FindSimilarAsync(request.TaskId, task.BoardId, Math.Clamp(request.Limit, 1, MaxLimit), cancellationToken);
 
         return hits
             .Select(hit => new SearchResultItem(

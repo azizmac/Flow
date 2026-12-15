@@ -82,6 +82,7 @@ jobs:
               - 'global.json'
               - '.dockerignore'
               - '.github/actions/build-image/**'
+              - 'scripts/check-image.sh'
               - '.github/workflows/ci.yml'
             # Flow.Auth и Flow.Auth.Contracts входят сюда, а не в отдельный фильтр: после перехода
             # на модульный монолит Auth — это Razor Class Library внутри хоста Flow.Api, и её правка
@@ -234,8 +235,7 @@ jobs:
         working-directory: src/Flow.Client/editor
         run: |
           npm ci --no-audit --no-fund
-          npm run build
-          git diff --stat --exit-code -- ../wwwroot/js/flow-editor.js
+          npm run check
 
   lint-sdk:
     name: Проверка · версия SDK
@@ -256,7 +256,7 @@ jobs:
           for file in src/Flow.Api/Dockerfile; do
             line="$(grep -n 'mcr.microsoft.com/dotnet/sdk:' "$file" | head -1)"
             number="${line%%:*}"
-            tag="$(printf '%s' "$line" | sed -n 's|.*dotnet/sdk:\([0-9.]*\).*|\1|p')"
+            tag="$(printf '%s' "$line" | sed -n 's|.*dotnet/sdk:\([0-9.]*\).*|\1|p' | cut -d. -f1-2)"
             if [ "$tag" != "$expected" ]; then
               echo "::error file=$file,line=$number,title=SDK::в Dockerfile образ sdk:$tag, а в global.json $expected"
               status=1
@@ -314,6 +314,9 @@ jobs:
         uses: ./.github/actions/dotnet-test
         with:
           title: Сборка решения
+
+      - name: Аудит NuGet (SDK, тесты и транзитивные зависимости)
+        run: bash scripts/check-nuget.sh
 
   test-unit:
     name: Тесты · unit (Domain + Application)
@@ -409,7 +412,7 @@ jobs:
     name: Образ · flow-api
     # test-auth здесь не для полноты: Auth-модуль компилируется внутрь этого образа, значит его
     # падение обязано останавливать публикацию ровно так же, как падение тестов Api.
-    needs: [changes, check-vars, lint-sdk, lint-docker, build, test-unit, test-infra, test-api, test-auth]
+    needs: [changes, check-vars, lint-sdk, lint-docker, lint-editor, build, test-unit, test-infra, test-api, test-auth]
     # Условие разбираем поимённо, а не через needs.*: при провале build тестовые джобы получают результат
     # skipped, и общая проверка «нет ни одного failure» пропустила бы сборку образа на несобирающемся коде.
     # skipped у тестов допустим только осознанно — при ручном запуске со skip_tests.
@@ -420,6 +423,7 @@ jobs:
       && needs.check-vars.result == 'success'
       && needs.lint-sdk.result == 'success'
       && needs.lint-docker.result == 'success'
+      && needs.lint-editor.result == 'success'
       && needs.build.result == 'success'
       && (needs.test-unit.result == 'success' || needs.test-unit.result == 'skipped')
       && (needs.test-infra.result == 'success' || needs.test-infra.result == 'skipped')
@@ -462,7 +466,7 @@ jobs:
 
   deploy:
     name: Выкатка · хост
-    needs: [changes, lint-compose, check-vars, build, test-unit, test-infra, test-auth, test-api, image-api]
+    needs: [changes, lint-compose, lint-editor, check-vars, build, test-unit, test-infra, test-auth, test-api, image-api]
     # !cancelled() вместо дефолтного success(): пропуск image-api заразен и погасил бы выкатку
     # на каждом коммите, который не трогает код api. Результаты нужных джоб проверяются явно.
     if: >-
@@ -471,6 +475,7 @@ jobs:
       && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
       && needs.changes.result == 'success'
       && needs.lint-compose.result == 'success'
+      && needs.lint-editor.result == 'success'
       && needs.check-vars.result == 'success'
       && needs.build.result == 'success'
       && (needs.test-unit.result == 'success' || needs.test-unit.result == 'skipped')
@@ -523,6 +528,24 @@ jobs:
           FLOW_ENV_BOOTSTRAP_USERNAME: ${{ vars.BOOTSTRAP_USERNAME }}
           FLOW_ENV_BOOTSTRAP_FIRST_NAME: ${{ vars.BOOTSTRAP_FIRST_NAME }}
           FLOW_ENV_BOOTSTRAP_LAST_NAME: ${{ vars.BOOTSTRAP_LAST_NAME }}
+          FLOW_ENV_OPENCODE_IMAGE: ${{ vars.OPENCODE_IMAGE }}
+          FLOW_ENV_OPENCODE_PORT: ${{ vars.OPENCODE_PORT }}
+          FLOW_ENV_OPENCODE_BIND: ${{ vars.OPENCODE_BIND }}
+          FLOW_ENV_OPENCODE_API_URL: ${{ vars.OPENCODE_API_URL }}
+          FLOW_ENV_OPENCODE_WORKSPACE_ROOT: ${{ vars.OPENCODE_WORKSPACE_ROOT }}
+          FLOW_ENV_OPENCODE_PROVIDER_ID: ${{ vars.OPENCODE_PROVIDER_ID }}
+          FLOW_ENV_OPENCODE_CUSTOM_LOCAL_PROVIDER: ${{ vars.OPENCODE_CUSTOM_LOCAL_PROVIDER }}
+          FLOW_ENV_OPENCODE_MODEL_ID: ${{ vars.OPENCODE_MODEL_ID }}
+          FLOW_ENV_OPENCODE_SUBSCRIPTION_PROVIDER_ID: ${{ vars.OPENCODE_SUBSCRIPTION_PROVIDER_ID }}
+          FLOW_ENV_OPENCODE_SUBSCRIPTION_MODEL_ID: ${{ vars.OPENCODE_SUBSCRIPTION_MODEL_ID }}
+          FLOW_ENV_OPENCODE_TIMEOUT_SECONDS: ${{ vars.OPENCODE_TIMEOUT_SECONDS }}
+          FLOW_ENV_OPENCODE_SERVER_PASSWORD: ${{ secrets.OPENCODE_SERVER_PASSWORD }}
+          FLOW_ENV_SMTP_ENABLED: ${{ vars.SMTP_ENABLED }}
+          FLOW_ENV_SMTP_HOST: ${{ vars.SMTP_HOST }}
+          FLOW_ENV_SMTP_PORT: ${{ vars.SMTP_PORT }}
+          FLOW_ENV_SMTP_FROM: ${{ vars.SMTP_FROM }}
+          FLOW_ENV_SMTP_USERNAME: ${{ vars.SMTP_USERNAME }}
+          FLOW_ENV_SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           FLOW_ENV_SEARCH_ENABLED: ${{ vars.SEARCH_ENABLED }}
           FLOW_ENV_SEARCH_INDEXING_ENABLED: ${{ vars.SEARCH_INDEXING_ENABLED }}
           FLOW_ENV_EMBEDDINGS_ENABLED: ${{ vars.EMBEDDINGS_ENABLED }}
@@ -562,6 +585,27 @@ jobs:
             fi
           fi
 
+          # Не запускаем агент и не используем пароль для разработки на сервере без настроенного секрета.
+          opencode_url=${FLOW_ENV_OPENCODE_API_URL:-http://opencode:4096}
+          opencode_managed=false
+          export FLOW_ENV_OPENCODE_ENABLED=true
+          if [[ "${FLOW_ENV_BOOTSTRAP_ENABLED:-true}" != false && ${#FLOW_ENV_BOOTSTRAP_PASSWORD} -lt 16 ]]; then
+            echo "::error title=Bootstrap::задайте секрет BOOTSTRAP_PASSWORD длиной от 16 символов"
+            exit 1
+          fi
+          if [[ -z "$FLOW_ENV_OPENCODE_SERVER_PASSWORD" ]]; then
+            if [[ "${opencode_url%/}" != http://opencode:4096 || -n "$FLOW_ENV_OPENCODE_SUBSCRIPTION_PROVIDER_ID$FLOW_ENV_OPENCODE_SUBSCRIPTION_MODEL_ID" ]]; then
+              echo "::error title=OpenCode::для внешнего сервера или подписки задайте секрет OPENCODE_SERVER_PASSWORD"
+              exit 1
+            fi
+            FLOW_ENV_OPENCODE_ENABLED=false
+          elif [[ "$FLOW_ENV_OPENCODE_SERVER_PASSWORD" = flow-opencode-local || ${#FLOW_ENV_OPENCODE_SERVER_PASSWORD} -lt 16 || "$FLOW_ENV_OPENCODE_SERVER_PASSWORD" = "$FLOW_ENV_BOOTSTRAP_PASSWORD" ]]; then
+            echo "::error title=OpenCode::задайте отдельный секрет OPENCODE_SERVER_PASSWORD длиной от 16 символов"
+            exit 1
+          elif [[ "${opencode_url%/}" = http://opencode:4096 ]]; then
+            opencode_managed=true
+          fi
+
           mkdir -p "$DEPLOY_DIR/docker"
 
           # Образ: новый digest этого прогона; если api не пересобирался — тот, что уже стоит на хосте;
@@ -578,10 +622,12 @@ jobs:
           # при их правке: оба читают конфиг только на старте.
           models_before="$(sha256sum "$DEPLOY_DIR/docker/ai/models.ini" 2>/dev/null | cut -d' ' -f1 || true)"
           caddy_before="$(sha256sum "$DEPLOY_DIR/docker/caddy/Caddyfile" 2>/dev/null | cut -d' ' -f1 || true)"
+          opencode_before="$(sha256sum "$DEPLOY_DIR/docker/opencode/"{opencode.jsonc,squid.conf} 2>/dev/null | cut -d' ' -f1 || true)"
           cp docker-compose.yml docker-compose.data.yml "$DEPLOY_DIR/"
-          cp -R docker/ai docker/data docker/caddy "$DEPLOY_DIR/docker/"
+          cp -R docker/ai docker/data docker/caddy docker/opencode "$DEPLOY_DIR/docker/"
           models_after="$(sha256sum "$DEPLOY_DIR/docker/ai/models.ini" | cut -d' ' -f1)"
           caddy_after="$(sha256sum "$DEPLOY_DIR/docker/caddy/Caddyfile" | cut -d' ' -f1)"
+          opencode_after="$(sha256sum "$DEPLOY_DIR/docker/opencode/"{opencode.jsonc,squid.conf} | cut -d' ' -f1)"
 
           lines=
           for key in $(compgen -e | grep '^FLOW_ENV_' | sort); do
@@ -610,6 +656,8 @@ jobs:
             echo "previous=$previous"
             echo "models_changed=$([ "$models_before" = "$models_after" ] && echo false || echo true)"
             echo "caddy_changed=$([ "$caddy_before" = "$caddy_after" ] && echo false || echo true)"
+            echo "opencode_managed=$opencode_managed"
+            echo "opencode_changed=$([ "$opencode_before" = "$opencode_after" ] && echo false || echo true)"
           } >> "$GITHUB_OUTPUT"
           echo ".env записан в $DEPLOY_DIR, образ api: $image"
 
@@ -647,6 +695,8 @@ jobs:
           BACKUP_ENABLED: ${{ vars.BACKUP_ENABLED || 'true' }}
           AI_ENABLED: ${{ vars.AI_ENABLED || 'false' }}
           MODELS_CHANGED: ${{ steps.env.outputs.models_changed }}
+          OPENCODE_MANAGED: ${{ steps.env.outputs.opencode_managed }}
+          OPENCODE_CHANGED: ${{ steps.env.outputs.opencode_changed }}
         run: |
           set -euo pipefail
           files=(-f docker-compose.data.yml)
@@ -659,6 +709,15 @@ jobs:
 
           dc up -d --wait --wait-timeout 300 postgres s3
           dc run --rm -T s3-init
+
+          if [ "$OPENCODE_MANAGED" = true ]; then
+            recreate=
+            [ "$OPENCODE_CHANGED" = true ] && recreate=--force-recreate
+            dc up -d $recreate opencode-egress opencode
+          else
+            # Удаляем только сервисы агента этого compose-проекта. Том авторизации сохраняется.
+            dc rm -sf opencode opencode-egress
+          fi
 
           if [ "$BACKUP_ENABLED" = true ]; then
             dc --profile backup up -d backup

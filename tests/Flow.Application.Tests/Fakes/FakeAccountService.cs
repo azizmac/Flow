@@ -14,6 +14,15 @@ public sealed class FakeAccountService : IAccountService
 
     public AccountResult? NextResult { get; set; }
 
+    public InvitationDelivery InvitationResult { get; set; } = InvitationDelivery.Disabled;
+    public List<Guid> Invitations { get; } = [];
+
+    public Task<InvitationDelivery> SendInvitationAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Invitations.Add(id);
+        return Task.FromResult(InvitationResult);
+    }
+
     /// <summary>Если задано — Disable/Enable бросают это исключение (сбой управления учётной записью).</summary>
     public Exception? DisableEnableException { get; set; }
 

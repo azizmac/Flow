@@ -326,7 +326,14 @@
             yield break;
         }
 
-        for (var d = new DateOnly(_start.Year, _start.Month, 1).AddMonths(1); d <= _end; d = d.AddMonths(1))
+        // На узкой шкале первое деление может быть за краем. Подписываем и неполный период,
+        // если до следующего деления есть место для подписи.
+        var firstMonth = new DateOnly(_start.Year, _start.Month, 1);
+        var next = firstMonth.AddMonths(_scale == Scale.Quarter ? 3 - (_start.Month - 1) % 3 : 1);
+        if ((next.DayNumber - _start.DayNumber) * PxPerDay >= 64)
+            yield return (_start, _scale == Scale.Quarter ? $"Q{(_start.Month - 1) / 3 + 1} {_start.Year}" : Ru.MonthShort(_start));
+
+        for (var d = firstMonth.AddMonths(1); d <= _end; d = d.AddMonths(1))
             if (_scale == Scale.Month || (d.Month - 1) % 3 == 0)
                 yield return (d, _scale == Scale.Quarter ? $"Q{(d.Month - 1) / 3 + 1} {d.Year}" : Ru.MonthShort(d));
     }

@@ -46,6 +46,7 @@ kbd { padding: 1px 4px; border: 1px solid var(--border-strong); border-radius: 4
 .agent-test-question-label { color: var(--text-secondary); font: var(--fw-medium) var(--text-body) var(--font-display); }
 .agent-test-source { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); }
 .agent-test-source ::deep .ds-field { min-width: 0; }
+.agent-test-composer .hint a { color: var(--accent); }
 .agent-test-question { width: 100%; box-sizing: border-box; min-height: 180px; padding: var(--space-3); resize: vertical; border: 1px solid var(--border); border-radius: var(--r-md); outline: none; background: rgba(0, 0, 0, .12); color: var(--text-primary); font: var(--fw-medium) 13.5px/1.6 var(--font-text); transition: border-color .18s ease, box-shadow .18s ease; color-scheme: dark; }
 .agent-test-question::placeholder { color: var(--text-tertiary); }
 .agent-test-question:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
@@ -90,5 +91,56 @@ kbd { padding: 1px 4px; border: 1px solid var(--border-strong); border-radius: 4
 @keyframes agent-pulse { 50% { opacity: .45; transform: scale(.85); } }
 @keyframes agent-dot { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 
-@media (max-width: 820px) { .agent-test-layout { grid-template-columns: 1fr; } }
-@media (max-width: 560px) { .agent-test-composer, .agent-test-answer { padding: 18px; } .agent-test-source { grid-template-columns: 1fr; } .agent-test-composer-foot { align-items: flex-end; } .agent-test-composer-foot .hint { max-width: 46%; } .agent-test-status { display: none; } .agent-test-answer-head .code { max-width: 120px; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 820px) {
+    .agent-test-top-icon, .agent-test-top-subtitle, .agent-test-hero,
+    .agent-test-panel-head, .agent-test-info-icon, .agent-test-answer-icon,
+    .agent-test-answer-empty:has(.muted) { display: none; }
+
+    /* Ответ идёт сразу за вопросом. Сведения о ревизии остаются ниже. */
+    .agent-test { flex: none; gap: 20px; overflow-wrap: anywhere; }
+    .agent-test-layout { display: contents; }
+    .agent-test-info.panel {
+        order: 1;
+        padding: 16px 0 0;
+        background: none;
+        border: 0;
+        border-top: 1px solid var(--border);
+        border-radius: 0;
+    }
+    .agent-test-info p, .agent-test-info-note { font-size: 13px; }
+    .agent-test-info-rule { margin: 12px 0; }
+    .agent-test-path { width: fit-content; }
+
+    .agent-test-composer { padding: 0; gap: 14px; overflow: visible; background: none; border: 0; }
+    .agent-test-source { display: flex; gap: 14px; }
+    .agent-test-source ::deep .no-repositories { display: none; }
+    .agent-test-source ::deep .ds-field.sm .ds-field-row .mud-input { font-size: 16px; }
+    .agent-test-composer .hint a {
+        display: block;
+        width: fit-content;
+        padding-block: 9px;
+        margin-bottom: -7px;
+        color: var(--accent);
+        font-size: 14px;
+    }
+    .agent-test-question {
+        min-height: 88px;
+        height: clamp(100px, 18dvh, 156px);
+        font: var(--fw-medium) 16px/1.45 var(--font-text);
+    }
+    .agent-test-composer-foot ::deep .ds-btn {
+        min-height: 44px;
+        border-radius: var(--r-md);
+        font-size: 14px;
+    }
+    .agent-test-composer-foot ::deep .mud-button-label { gap: 6px; }
+    .agent-test-answer { padding: 16px; }
+    .agent-test-answer-head { flex-wrap: wrap; gap: 8px; padding-bottom: 12px; }
+    .agent-test-answer-head .code { white-space: normal; }
+}
+
+@media (max-width: 560px) {
+    .agent-test-source { flex-direction: column; }
+    .agent-test-composer-foot { flex-direction: column-reverse; gap: 8px; align-items: stretch; }
+    .agent-test-composer-foot .hint { text-align: center; text-wrap: balance; }
+}

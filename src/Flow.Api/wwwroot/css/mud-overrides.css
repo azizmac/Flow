@@ -673,6 +673,14 @@ a.mud-link:hover {
     }
 }
 
+@media (min-width: 821px) and (max-width: 1023px) and (max-height: 480px) {
+    /* Панель фильтров и пейджер на низком экране могут сжать строки задач до нуля.
+       В списке прокручиваем их вместе, сохраняя заголовок и кнопку создания сверху. */
+    .content.no-scroll:has(> .flow-grid.panel:not(.tree-grid)) { overflow-y: auto; }
+    .content.no-scroll > .flow-grid.panel:not(.tree-grid),
+    .content.no-scroll > .flow-grid.panel:not(.tree-grid) .mud-table-container { flex: 1 0 auto; }
+}
+
 /* Ниже 480px в строке остаются код и название: статус ужался бы в многоточие, а в задаче он и так виден. */
 @media (max-width: 479px) {
     .flow-grid th:nth-child(4),

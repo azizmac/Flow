@@ -11,7 +11,10 @@
                       AriaHasPopup="menu" AriaExpanded="_open" OnClick="Toggle" />
     </ActivatorContent>
     <ChildContent>
-        <MudMenuItem Class="pop-item" OnClick="OnOpen"><Icon Name="view" Size="15" />Открыть профиль</MudMenuItem>
+        @if (OnOpen.HasDelegate)
+        {
+            <MudMenuItem Class="pop-item" OnClick="OnOpen"><Icon Name="view" Size="15" />Открыть профиль</MudMenuItem>
+        }
         <MudMenuItem Class="pop-item" OnClick="OnCopy"><Icon Name="at" Size="15" />Скопировать @@username</MudMenuItem>
         @if (CanDeactivate)
         {

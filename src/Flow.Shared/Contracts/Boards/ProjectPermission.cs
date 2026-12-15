@@ -27,5 +27,6 @@ public enum ProjectPermission
     ManageMilestones = 14,
     ManageGit = 15,
     ManageTaskTemplates = 16,
-    WriteGit = 17
+    WriteGit = 17,
+    RunAgent = 18
 }

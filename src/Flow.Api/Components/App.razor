@@ -1,6 +1,6 @@
 @* Корневой документ приложения — замена wwwroot/index.html, который обслуживал WebAssembly.
    Отличия, которые важно не потерять при правках:
-   - порядок стилей: MudBlazor → tokens → app → изолированные стили → mud-overrides. Наши файлы перебивают библиотеку,
+   - порядок стилей: MudBlazor → tokens → app → изолированные стили → mud-overrides → навигация и проекты. Наши файлы перебивают библиотеку,
      переставишь — поедет форма контролов (pill-кнопки, круглые icon-кнопки, поля на подложке);
    - blazor.web.js вместо blazor.webassembly.js;
    - AuthenticationService.js больше нет: он обслуживал браузерный OIDC (292 КБ в критическом пути);
@@ -10,7 +10,8 @@
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#102e26" />
     <title>Flow</title>
     <base href="/" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -21,6 +22,14 @@
     <link rel="stylesheet" href="css/app.css" />
     <link rel="stylesheet" href="Flow.Api.styles.css" />
     <link rel="stylesheet" href="css/mud-overrides.css" />
+    <link rel="stylesheet" href="css/navigation.css" />
+    <link rel="stylesheet" href="css/projects.css" />
+    <link rel="stylesheet" href="css/mobile.css" media="(max-width: 1080px)" />
+    <link rel="stylesheet" href="css/mobile-planning.css" media="(max-width: 1080px)" />
+    <link rel="stylesheet" href="css/mobile-dashboards.css" media="(max-width: 1080px)" />
+    <link rel="stylesheet" href="css/mobile-tasks.css" />
+    <link rel="stylesheet" href="css/mobile-forms.css" />
+    <link rel="stylesheet" href="css/mobile-account.css" />
     <link rel="icon" type="image/svg+xml" href="brand/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
@@ -29,6 +38,12 @@
 
 <body>
     <Routes @rendermode="@RenderMode" />
+
+    @* Статический HTML доступен до подключения Interactive Server. Первый рендер маршрута скрывает заставку. *@
+    <div class="flow-boot" role="status">
+        <FlowWave />
+        <span>Загружаем Flow</span>
+    </div>
 
     <div id="blazor-error-ui">
         Произошла непредвиденная ошибка.

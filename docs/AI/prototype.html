@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Возврат заказа · Прототип Flow</title>
+<style>
+* { box-sizing: border-box }
+:root { color-scheme: dark; --text: #f8fbf9; --muted: #b6d2c7; --line: #ffffff24; --accent: #ffba00; --ink: #102e26 }
+body { margin: 0; background: var(--ink); color: var(--text); font: 15px/1.55 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums }
+header, main, footer { width: min(1110px, 94%); margin: auto }
+header, nav, .tools, .brand { display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+header { padding: 18px 0; border-bottom: 1px solid var(--line); justify-content: space-between }
+.brand { font-size: 19px; font-weight: 600; gap: 7px }
+.brand span { font-size: 15px; font-weight: 400; color: var(--muted); margin-left: 9px }
+h1, h2, h3, strong, button { font-weight: 600 }
+h1 { margin: 30px 0 15px; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; letter-spacing: -.5px }
+h2 { font-size: 21px; margin: 0 0 10px; line-height: 1.25 }
+h3 { font-size: 16px; margin: 24px 0 4px }
+p { margin: 0 0 14px }
+small, footer, .muted { font-size: 14px; color: var(--muted) }
+button, select, input, .upload { font: inherit; font-size: 14px; border: 1px solid #ffffff42; background: transparent; padding: 9px 14px; border-radius: 8px; color: inherit; cursor: pointer; min-height: 42px; max-width: 100% }
+option { color: white; background: var(--ink) }
+button, .upload { font-weight: 500 }
+button.primary { background: var(--accent); color: #16271c; border-color: transparent; font-weight: 600 }
+button:disabled { opacity: .58; cursor: default }
+a { color: inherit; text-underline-offset: 3px }
+a:hover { text-decoration-thickness: 2px }
+nav { border-bottom: 1px solid var(--line); gap: 22px; margin-bottom: 22px }
+nav button { border: 0; color: var(--muted); padding: 9px 0; border-radius: 0; border-bottom: 2px solid transparent }
+nav button[aria-pressed=true] { border-color: var(--accent); color: white }
+.layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(305px, 1fr); gap: clamp(20px, 4vw, 50px); align-items: start }
+[hidden] { display: none !important }
+article { background: #f6f7f1; color: #15362d; border-radius: 14px; padding: clamp(18px, 4vw, 38px); overflow-wrap: anywhere }
+article h2 { font-size: 24px; margin: 16px 0 12px }
+article .tools { justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid #1e3d3326; gap: 8px }
+article button, article select { border-color: #28433750 }
+article small { color: #3e6455 }
+article a { color: #166045 }
+aside { min-width: 0; padding: 10px 0 0; overflow-wrap: anywhere }
+aside section + section, aside details, footer { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line) }
+footer { margin-bottom: 30px }
+summary { cursor: pointer; font-weight: 500 }
+summary + p, summary + ol { margin-top: 12px }
+label.task { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0 2px; cursor: pointer }
+#checks { margin-bottom: 20px }
+#checks a { margin-left: 32px }
+#sources { border-top: 1px solid #1e3d3326; margin-top: 22px; padding-top: 14px }
+#sections p { margin-bottom: 6px }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); flex: none; margin: 3px 0; min-height: 0 }
+input[type=text] { flex: 1; min-width: 130px; font-size: 16px; cursor: text }
+ul, ol { padding-left: 22px }
+li { margin-block: 6px }
+:focus-visible, .upload:focus-within { outline: 3px solid #ffc250; outline-offset: 3px }
+article :focus-visible { outline-color: #186c55 }
+:target { background: #ffe599; color: #102e26; border-radius: 4px; scroll-margin-top: 18px }
+.upload { position: relative; overflow: hidden }
+.upload input { position: absolute; inset: 0; width: 100%; opacity: 0 }
+#diagram { padding: clamp(12px, 2.5vw, 26px) }
+#map { display: block; width: 100%; margin-top: 15px }
+#answer, #feedback, #applied { margin-top: 14px }
+#preview, #applied { scroll-margin-top: 16px }
+#applied { border-left: 2px solid var(--accent); padding-left: 15px }
+#applied ul { margin-bottom: 0 }
+#preview a, #applied a { display: inline-block; font-size: 14px; color: var(--muted) }
+@media (hover: hover) {
+    button:enabled:hover, .upload:hover { background-color: #ffffff14 }
+    article button:hover { background-color: #22462f12 }
+    .primary:enabled:hover { background-color: #ffce52 }
+}
+@media (max-width: 760px) {
+    header, main, footer { width: calc(100% - 32px) }
+    header { padding: 13px 0; gap: 6px }
+    h1 { margin-top: 20px }
+    nav { gap: 18px; margin-bottom: 12px }
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 20px }
+    article h2 { font-size: 20px }
+    button, select, .upload { padding-inline: 10px; min-height: 44px }
+    article .tools { justify-content: flex-start }
+    #draft aside { grid-row: 1 }
+    aside section + section, aside details { margin-top: 16px; padding-top: 16px }
+    #flow aside { padding-top: 0 }
+    .brand { font-size: 17px }
+}
+</style>
+</head>
+<body>
+<header>
+    <div class="brand">
+        <svg viewBox="0 0 96 96" width="32" height="32" aria-hidden="true">
+            <path fill="#F2F2EF" d="M8.05 50C22 30 34 70 48 50C62 30 74 70 87.95 50A40 40 0 0 0 8.05 50Z"/>
+            <path fill="#2451D6" d="M8.05 50C22 30 34 70 48 50C62 30 74 70 87.95 50A40 40 0 0 1 8.05 50Z"/>
+        </svg>
+        Flow <span>Доставка / DS</span>
+    </div>
+    <small>Локальный прототип</small>
+</header>
+<main>
+<h1>Возврат заказа</h1>
+<nav aria-label="Разделы прототипа">
+    <button aria-pressed="true" aria-controls="draft">ТЗ и задачи</button>
+    <button aria-pressed="false" aria-controls="flow">Процесс</button>
+</nav>
+<div class="layout" id="draft">
+    <article>
+        <div class="tools">
+            <select id="version" aria-label="Версия ТЗ"></select>
+            <button id="markdown">Скачать .md</button>
+        </div>
+        <h2>Приём и проверка заявок</h2>
+        <p>Покупатель оформляет возврат в карточке заказа. Оператор сверяет данные и сообщает о решении.</p>
+        <div id="sections"></div>
+        <details id="sources">
+            <summary>Источники</summary>
+            <p id="guide"><strong>Инструкция по возвратам, § 2</strong><br>К заявке привязаны заказ, товар и причина. Новый запрос виден покупателю и оператору.</p>
+            <p id="policy"><strong>Регламент поддержки, § 4</strong><br>При неполных данных оператор задаёт вопрос. Ответ возвращает заявку на проверку с тем же номером.</p>
+            <p id="ticket"><strong>DS-18 · Проверка возврата</strong><br>После одобрения фиксируем решение в истории заказа и уведомляем покупателя один раз.</p>
+        </details>
+    </article>
+    <aside>
+        <section>
+            <h2 id="reviewTitle"></h2>
+            <p id="reviewText"></p>
+            <button id="refine" class="primary">Уточнить ТЗ</button>
+            <button id="decompose">Разбить на задачи</button>
+        </section>
+        <section id="preview" hidden>
+            <h2 tabindex="-1" id="previewTitle">Предпросмотр задач</h2>
+            <p class="muted">Отметьте задачи для примера. После подтверждения они появятся только на этой странице.</p>
+            <div id="checks"></div>
+            <button id="confirm" class="primary">Подтвердить</button>
+            <button id="cancel">Отмена</button>
+        </section>
+        <section id="applied" aria-live="polite" hidden></section>
+        <details>
+            <summary>История версий</summary>
+            <ol id="changes"></ol>
+        </details>
+    </aside>
+</div>
+<div class="layout" id="flow" hidden>
+    <article id="diagram">
+        <div class="tools"><strong>Текущий процесс</strong><button id="export">Скачать .drawio</button></div>
+        <svg id="map" viewBox="0 0 420 340" role="img" aria-label="Переходы по журналу трёх заявок. Список переходов приведён ниже.">
+            <defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="#426459"/></marker></defs>
+        </svg>
+        <small>Числа у стрелок показывают количество переходов по трём тестовым заявкам.</small>
+        <details><summary>Журнал заявок</summary><ol id="history"></ol></details>
+    </article>
+    <aside>
+        <section>
+            <h2>Переходы</h2>
+            <p id="graphName" class="muted"></p>
+            <div id="edges"></div>
+            <label class="upload" style="display:inline-flex">Прочитать файл<input type="file" id="import" accept=".xml,.drawio" aria-label="Прочитать файл"></label>
+            <button id="restore" hidden>Вернуть пример</button>
+            <p id="feedback" role="status" class="muted">Одна страница .drawio или XML без сжатия, до 1 МБ. Импорт меняет только список и поиск.</p>
+        </section>
+        <section>
+            <h2>Что будет дальше?</h2>
+            <form id="lookup">
+                <label for="query">Название узла</label>
+                <div class="tools">
+                    <input type="text" list="labels" id="query" value="Проверка" maxlength="120" required>
+                    <datalist id="labels"></datalist>
+                    <button class="primary">Показать</button>
+                </div>
+            </form>
+            <p id="answer" aria-live="polite"></p>
+        </section>
+    </aside>
+</div>
+</main>
+<footer>Все примеры вымышлены. Модель и сервер Flow не подключены. Перезагрузка страницы сбрасывает изменения.</footer>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+function element(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+}
+function save(filename, body, type) {
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = URL.createObjectURL(new Blob([body], {type}));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
+for (const tab of document.querySelectorAll('nav button')) {
+    tab.onclick = () => {
+        for (const other of document.querySelectorAll('nav button')) {
+            other.setAttribute('aria-pressed', String(other === tab));
+            byId(other.getAttribute('aria-controls')).hidden = other !== tab;
+        }
+    };
+}
+const items = [
+    {title: 'Оформление', task: 'Добавить форму возврата', source: 'guide',
+        body: 'Покупатель указывает товар и причину. После отправки форма показывает номер заявки. Оператор видит её в очереди.'},
+    {title: 'Решение', task: 'Уведомить покупателя о решении', source: 'ticket',
+        body: 'После одобрения заявка получает статус «Закрыта». В истории появляется решение. Повторное нажатие не отправляет второе уведомление.'},
+    {title: 'Неполные данные', task: 'Вернуть заявку на проверку после ответа', source: 'policy',
+        body: 'Чтобы выбрать статус «Уточнение», оператор должен задать вопрос. После ответа покупателя заявка с тем же номером возвращается на проверку.'}
+];
+const versions = [
+    {ids: [0, 1], change: 'Первый черновик по инструкции и задаче DS-18.'}
+];
+let current = 0;
+const version = byId('version');
+let appliedPlan = null;
+function reference(target, text) {
+    const link = element('a', text);
+    link.href = '#' + target;
+    link.onclick = () => {
+        if (byId('sources').contains(byId(target))) byId('sources').open = true;
+    };
+    return link;
+}
+function show(index) {
+    current = index;
+    version.replaceChildren();
+    byId('changes').replaceChildren();
+    versions.forEach((v, i) => {
+        version.add(new Option('Версия ' + (i + 1), i));
+        byId('changes').append(element('li', v.change));
+    });
+    version.value = index;
+    byId('sections').replaceChildren();
+    for (const [position, id] of versions[index].ids.entries()) {
+        const part = items[id];
+        const heading = element('h3', (position + 1) + '. ' + part.title);
+        heading.id = 'section-' + id;
+        const source = byId(part.source).querySelector('strong').textContent;
+        byId('sections').append(heading, element('p', part.body), reference(part.source, source));
+    }
+    byId('reviewTitle').textContent = index ? 'ТЗ уточнено' : 'Замечание к черновику';
+    byId('reviewText').textContent = index
+        ? 'В версии 2 появился порядок уточнения данных. Оператор и покупатель продолжают работу в одной заявке.'
+        : 'Что происходит, если не хватает данных? В регламенте есть шаг уточнения. Добавьте его между приёмом заявки и решением.';
+    byId('refine').textContent = versions.length > 1 ? 'Открыть версию 2' : 'Уточнить ТЗ';
+    byId('decompose').classList.toggle('primary', !!index);
+    byId('decompose').hidden = !!appliedPlan;
+    byId('refine').hidden = !!index || !!appliedPlan;
+    byId('preview').hidden = true;
+    byId('applied').hidden = !appliedPlan;
+    if (appliedPlan) {
+        const {chosenVersion, ids} = appliedPlan;
+        const list = element('ul', '');
+        ids.forEach((id, i) => {
+            const row = element('li', 'DS-' + (21 + i) + ' · ' + items[id].task + ' ');
+            const link = reference('section-' + id, '§ ' + (versions[chosenVersion].ids.indexOf(id) + 1));
+            link.onclick = () => { if (index !== chosenVersion) show(chosenVersion); };
+            row.append(link);
+            list.append(row);
+        });
+        byId('applied').replaceChildren(element('strong', 'Подтверждено в примере · версия ' + (chosenVersion + 1)), list);
+    }
+}
+byId('refine').onclick = () => {
+    if (versions.length === 1) versions.push({ids: [0, 2, 1], change: 'Добавлен возврат на проверку по § 4 регламента.'});
+    show(1);
+};
+version.onchange = () => show(Number(version.value));
+byId('markdown').onclick = () => {
+    const chosen = versions[current].ids.map(id => items[id]);
+    const md = ['# Возврат заказа', 'Версия ' + (current + 1), document.querySelector('#draft article > p').textContent];
+    chosen.forEach(({title, body, source}, i) => md.push('## ' + (i + 1) + '. ' + title, body, '[Источник](#' + source + ')'));
+    md.push('## Источники');
+    for (const {source} of chosen) {
+        const note = byId(source);
+        md.push('<a id="' + source + '"></a>\n**' + note.firstElementChild.textContent + '**\n\n' + note.lastChild.textContent);
+    }
+    save('DS-returns-v' + (current + 1) + '.md', md.join('\n\n'), 'text/markdown;charset=utf-8');
+};
+byId('decompose').onclick = () => {
+    const preview = byId('preview');
+    byId('checks').replaceChildren();
+    const update = () => {
+        const count = byId('checks').querySelectorAll('input:checked').length;
+        byId('confirm').textContent = 'Подтвердить (' + count + ')';
+        byId('confirm').disabled = count === 0;
+    };
+    versions[current].ids.forEach((id, index) => {
+        const row = element('div', '');
+        const label = element('label', '');
+        label.className = 'task';
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.value = id;
+        check.checked = true;
+        check.onchange = update;
+        label.append(check, element('span', items[id].task));
+        row.append(label, reference('section-' + id, '§ ' + (index + 1) + ' · ' + items[id].title));
+        byId('checks').append(row);
+    });
+    update();
+    preview.hidden = false;
+    byId('decompose').hidden = true;
+    byId('previewTitle').focus({preventScroll: true});
+    preview.scrollIntoView({block: 'nearest'});
+};
+byId('cancel').onclick = () => show(current);
+byId('confirm').onclick = () => {
+    const ids = [...byId('checks').querySelectorAll('input:checked')].map(box => Number(box.value));
+    if (byId('preview').hidden || !ids.length || appliedPlan) return;
+    appliedPlan = {chosenVersion: current, ids};
+    show(current);
+    byId('applied').scrollIntoView({block: 'nearest'});
+};
+show(0);
+
+// Общая модель для SVG, экспорта и ответов по графу.
+const lanes = ['Покупатель', 'Оператор'];
+const nodes = [
+    {id: 'request', label: 'Заявка', lane: 0, y: 80},
+    {id: 'review', label: 'Проверка', lane: 1, y: 150, decision: true},
+    {id: 'clarify', label: 'Уточнение', lane: 0, y: 236},
+    {id: 'closed', label: 'Закрыта', lane: 1, y: 290}
+];
+const historyRows = [
+    ['DS-11', 'request', 'review', 'closed'],
+    ['DS-12', 'request', 'review', 'clarify', 'review', 'closed'],
+    ['DS-13', 'request', 'review', 'clarify']
+];
+const examples = new Map(nodes.map(node => [node.id, node.label]));
+const transitions = new Map();
+for (const [code, ...events] of historyRows) {
+    byId('history').append(element('li', code + ' · ' + events.map(key => examples.get(key)).join(' → ')));
+    for (let i = 1; i < events.length; ++i) {
+        const source = events[i - 1], target = events[i];
+        const key = source + '-' + target;
+        if (!transitions.has(key)) transitions.set(key, {source, target, count: 0});
+        transitions.get(key).count++;
+    }
+}
+const edges = [...transitions.values()].map(({source, target, count}) => ({source, target, label: String(count)}));
+function append(parent, tag, attrs, value = '') {
+    const child = parent.ownerDocument.createElementNS(parent.namespaceURI, tag);
+    for (const [name, content] of Object.entries(attrs)) child.setAttribute(name, content);
+    if (value) child.textContent = value;
+    parent.append(child);
+    return child;
+}
+function draw() {
+    const svg = byId('map');
+    const text = (x, y, label, size = 16) => append(svg, 'text', {
+        x, y, 'text-anchor': 'middle', 'font-size': size, 'font-weight': 500, fill: '#173c30'
+    }, label);
+    lanes.forEach((lane, i) => {
+        append(svg, 'rect', {x: 6 + 210*i, y: 4, width: 198, height: 324, rx: 10, fill: '#e5eee7'});
+        text(105 + 210*i, 31, lane, 17);
+    });
+    for (const {lane, label, y, decision} of nodes) {
+        const x = 105 + lane*210;
+        if (decision) append(svg, 'path', {d: 'M315 99 L398 150 L315 201 L232 150 Z', fill: '#ffdc80', stroke: '#c6900e'});
+        else append(svg, 'rect', {x: x-69, y: y-23, width: 138, height: 46, rx: 8, fill: '#fff', stroke: '#a2b9ae'});
+        text(x, y+5, label);
+    }
+    // Координаты изгибов служат только для раскладки. Набор рёбер берём из журнала.
+    const routes = {
+        'request-review': ['M174 80 H315 V98', 242, 72],
+        'review-clarify': ['M232 150 H105 V212', 165, 142],
+        'clarify-review': ['M174 236 H273 V177', 224, 228],
+        'review-closed': ['M315 201 V266', 330, 239]
+    };
+    for (const edge of edges) {
+        const [d, x, y] = routes[edge.source + '-' + edge.target];
+        append(svg, 'path', {d, stroke: '#426459', 'stroke-width': 2, 'marker-end': 'url(#arrow)', fill: 'none'});
+        text(x, y, edge.label);
+    }
+}
+draw();
+
+function encodeDiagram() {
+    const xml = document.implementation.createDocument(null, 'mxfile');
+    const page = append(xml.documentElement, 'diagram', {id: 'returns', name: 'Возврат заказа'});
+    const model = append(page, 'mxGraphModel', {grid: 1, page: 1, pageWidth: 620, pageHeight: 540});
+    const root = append(model, 'root', {});
+    append(root, 'mxCell', {id: '0'});
+    append(root, 'mxCell', {id: '1', parent: '0'});
+    function vertex(id, value, parent, style, rect) {
+        const cell = append(root, 'mxCell', {id, value, parent, style, vertex: 1});
+        append(cell, 'mxGeometry', {...rect, as: 'geometry'});
+    }
+    lanes.forEach((name, index) => vertex('lane-' + index, name, '1',
+        'swimlane;startSize=46;horizontal=1;collapsible=0;fontSize=17;fillColor=#e5eee7;',
+        {x: 20 + 300*index, y: 16, width: 280, height: 490}));
+    for (const {id, lane, label, y, decision} of nodes) {
+        const style = decision ? 'rhombus;fillColor=#ffdc80;' : 'rounded=1;fillColor=#ffffff;';
+        const height = decision ? 118 : 58;
+        vertex(id, label, 'lane-' + lane, style + 'fontSize=16;whiteSpace=wrap;',
+            {x: 42, y: y * 1.5 - height / 2, width: 196, height});
+    }
+    const anchors = {
+        'request-review': [1, .5, .5, 0],
+        'review-clarify': [0, .5, .5, 0],
+        'clarify-review': [1, .5, .25, .75],
+        'review-closed': [.5, 1, .5, 0]
+    };
+    for (const {source, target, label} of edges) {
+        const id = source + '-' + target;
+        const [sx, sy, tx, ty] = anchors[id];
+        const style = 'edgeStyle=orthogonalEdgeStyle;endArrow=block;rounded=0;exitX=' + sx +
+            ';exitY=' + sy + ';entryX=' + tx + ';entryY=' + ty + ';';
+        const cell = append(root, 'mxCell', {id, edge: 1, parent: '1', value: label, source, target, style});
+        append(cell, 'mxGeometry', {relative: 1, as: 'geometry'});
+    }
+    return new XMLSerializer().serializeToString(xml);
+}
+byId('export').onclick = () => save('DS-returns.drawio', encodeDiagram(), 'application/xml');
+
+// Импорт читает только данные графа. Загруженный XML никогда не попадает в разметку страницы.
+function decodeDiagram(raw) {
+    if (/<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(raw)) throw Error('Внешние определения и стили запрещены.');
+    const doc = new DOMParser().parseFromString(raw, 'application/xml');
+    if (doc.querySelector('parsererror')) throw Error('Ошибка XML. Проверьте содержимое файла.');
+    const model = doc.querySelectorAll('mxGraphModel');
+    if (model.length !== 1 || doc.querySelectorAll('diagram').length > 1)
+        throw Error('Нужна одна несжатая страница mxGraphModel.');
+    const cells = model[0].querySelectorAll(':scope > root > mxCell');
+    if (model[0].querySelectorAll('mxCell').length !== cells.length)
+        throw Error('Найдены вложенные ячейки. Для верного отображения связей нужен XML с mxCell прямо внутри root.');
+    if (cells.length > 2000) throw Error('В примере поддерживается до 2000 ячеек.');
+    const labels = new Map(), links = [], ids = new Set();
+    for (const cell of cells) {
+        const id = cell.getAttribute('id');
+        if (!id || ids.has(id)) throw Error('Нужен уникальный идентификатор каждой ячейки.');
+        ids.add(id);
+        const value = (cell.getAttribute('value') || '').trim();
+        if (value.length > 120 || id.length > 120) throw Error('Имена и коды должны быть короче 121 символа.');
+        const style = cell.getAttribute('style') || '';
+        if (cell.getAttribute('vertex') === '1' && !/(?:^|;)(?:shape=)?swimlane(?:;|$)/.test(style))
+            labels.set(id, value || id);
+        if (cell.getAttribute('edge') === '1')
+            links.push({source: cell.getAttribute('source'), target: cell.getAttribute('target'), label: value});
+    }
+    if (!labels.size) throw Error('В файле нет доступных узлов mxCell.');
+    if (links.some(link => !labels.has(link.source) || !labels.has(link.target)))
+        throw Error('У ребра нет узла начала или конца. Проверьте связи.');
+    return {labels, links};
+}
+let graph;
+function showGraph(next, filename) {
+    graph = next;
+    byId('graphName').textContent = filename || 'По журналу заявок DS-11, DS-12 и DS-13';
+    byId('restore').hidden = !filename;
+    const list = element('ul', '');
+    for (const {source, target, label} of graph.links)
+        list.append(element('li', graph.labels.get(source) + ' → ' + graph.labels.get(target) + (label ? ' · ' + label : '')));
+    byId('edges').replaceChildren(graph.links.length ? list : element('p', 'Связей нет.'));
+    byId('labels').replaceChildren();
+    for (const [id, label] of graph.labels) byId('labels').append(new Option(id, label));
+    byId('query').value = filename ? graph.labels.values().next().value : 'Проверка';
+    answer();
+}
+function answer() {
+    const normalize = value => value.trim().toLocaleLowerCase('ru');
+    const q = normalize(byId('query').value);
+    const matches = [...graph.labels].filter(([id, value]) => normalize(value) === q || normalize(id) === q);
+    const result = byId('answer');
+    if (!matches.length) {
+        result.textContent = 'Такого узла в диаграмме нет. Выберите название из списка.';
+    } else if (matches.length > 1) {
+        result.textContent = 'Совпало несколько узлов. Уточните код узла (' + matches.map(([id]) => id).join(', ') + ').';
+    } else {
+        const [id, value] = matches[0];
+        const outgoing = graph.links.filter(edge => edge.source === id).map(edge => '«' + graph.labels.get(edge.target) + '»');
+        result.textContent = outgoing.length ? 'Из узла «' + value + '» есть переход в ' + outgoing.join(', ') + '.'
+            : 'У узла «' + value + '» нет исходящих связей в диаграмме.';
+    }
+}
+byId('lookup').onsubmit = event => { event.preventDefault(); answer(); };
+let readId = 0;
+const feedback = byId('feedback');
+const help = feedback.textContent;
+byId('import').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    const request = ++readId;
+    event.target.value = '';
+    try {
+        if (file.size > 1024 * 1024) throw Error('Файл больше 1 МБ.');
+        const text = await file.text();
+        if (request !== readId) return;
+        const next = decodeDiagram(text);
+        showGraph(next, file.name);
+        feedback.textContent = 'Узлов ' + next.labels.size + ', связей ' + next.links.length + '. Схема примера сохранена.';
+    } catch (error) {
+        if (request === readId) feedback.textContent = error.message + ' Текущий граф не изменён.';
+    }
+};
+byId('restore').onclick = () => {
+    ++readId;
+    feedback.textContent = help;
+    showGraph({labels: examples, links: edges});
+};
+byId('restore').onclick();
+</script>
+</body>
+</html>

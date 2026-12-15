@@ -1,4 +1,4 @@
-@* Экран 1 — «Проекты» (GET /boards): сетка карточек + «Создать проект» + модалка нового проекта. *@
+@* «Проекты» (GET /boards). Список, поиск по имени или ключу и создание проекта. *@
 @page "/"
 @page "/boards"
 @implements IDisposable
@@ -14,63 +14,83 @@
 
 <PageTitle>Проекты — Flow</PageTitle>
 
-<div class="topbar">
-    <div class="topbar-left"><h2>Проекты</h2></div>
-    <div class="topbar-right">
-        <SearchBox Placeholder="Поиск по проектам..." Value="@_search" ValueChanged="v => _search = v" />
+<div class="projects-page">
+    <div class="topbar">
+        <div class="topbar-left">
+            <h1>Проекты</h1>
+            @if (!_loading && _loadError is null)
+            {
+                <span class="projects-total" title="@Ru.Projects(_boards.Count)">@_boards.Count</span>
+            }
+        </div>
+        <SearchBox Placeholder="Название или код проекта" Value="@_search" ValueChanged="v => _search = v" />
         @if (CanManage)
         {
-            <DsButton Variant="primary" Size="md" Icon="plus" OnClick="OpenCreate">Новый проект</DsButton>
+            <DsButton Variant="primary" Size="md" Class="projects-create" Icon="plus" OnClick="OpenCreate">Новый проект</DsButton>
         }
     </div>
-</div>
 
-<div class="content">
-    @if (_loading)
-    {
-        <Skeleton Kind="cards" Count="4" />
-    }
-    else if (_loadError is not null)
-    {
-        <div class="empty">
-            <div class="empty-title">Не удалось загрузить проекты</div>
-            <div>@_loadError</div>
-            <DsButton Variant="secondary" Size="sm" OnClick="Load">Повторить</DsButton>
-        </div>
-    }
-    else
-    {
-        <div class="meta-line">
-            @Ru.Projects(_boards.Count)@(HasSearch ? $" · найдено {Filtered.Count}" : "")
-        </div>
-        <div class="board-grid stagger">
-            @foreach (var b in Filtered)
+    <div class="content">
+        @if (_loading)
+        {
+            <Skeleton Kind="projects" Count="4" />
+        }
+        else if (_loadError is not null)
+        {
+            <div class="empty">
+                <div class="empty-title">Не удалось загрузить проекты</div>
+                <div>@_loadError</div>
+                <DsButton Variant="secondary" Size="sm" OnClick="Load">Повторить</DsButton>
+            </div>
+        }
+        else if (_boards.Count == 0)
+        {
+            <div class="empty">
+                <div class="empty-title">Пока нет доступных проектов</div>
+                @if (CanManage)
+                {
+                    <div>Нажмите «Новый проект» и укажите название и короткий код</div>
+                }
+            </div>
+        }
+        else
+        {
+            var filtered = Filtered;
+            @if (HasSearch)
             {
-                var access = Access.For(b.Id);
-                <BoardCard @key="b.Id" Board="b" OnOpen="Open" OnRename="Rename" OnDelete="AskDelete" OnCopy="CopyKey"
-                           CanRename="Permissions.CanRenameBoard(access)" CanDelete="Permissions.CanDeleteBoard(Me, access)"
-                           CanConfigure="Permissions.CanManageConfig(access)" CanManageMembers="Permissions.CanManageMembers(access)"
-                           OnTaskTypes="bb => _typesBoard = bb" OnStatuses="bb => _statusesBoard = bb" OnAccess="bb => _accessBoard = bb"
-                           CanSaveTemplate="CanManage && Permissions.CanManageConfig(access)"
-                           OnSaveTemplate="bb => _templateBoard = bb" OnApplyConfig="bb => _configSource = bb" />
+                <div class="projects-matches" role="status">Найдено @filtered.Count из @_boards.Count</div>
             }
-            @if (!HasSearch && CanManage)
+            @if (filtered.Count == 0)
             {
-                <div class="board-card new" @onclick="OpenCreate" role="button" tabindex="0" @onkeydown="OnNewCardKey">
-                    <Icon Name="plus" Size="22" />
-                    <div style="font:var(--fw-bold) 13.5px var(--font-display);">Создать проект</div>
-                    <div class="hint" style="text-align:center;">Имя и короткий ключ, например <code>FRONT</code></div>
-                </div>
-            }
-            else if (Filtered.Count == 0)
-            {
-                <div class="empty" style="grid-column:1/-1;">
-                    <div class="empty-title">Ничего не найдено</div>
+                <div class="empty">
+                    <div class="empty-title">Проекты не найдены</div>
                     <button type="button" class="icon-lnk" @onclick="() => _search = string.Empty">Сбросить поиск</button>
                 </div>
             }
-        </div>
-    }
+            else
+            {
+                <div class="projects-list">
+                    <div class="project-grid projects-head" aria-hidden="true">
+                        <span>Проект</span>
+                        <span class="project-count">Задач</span>
+                        <span>Создан</span>
+                        <span>Следующий код</span>
+                        <span>Доступные статусы</span>
+                    </div>
+                    @foreach (var b in filtered)
+                    {
+                        var access = Access.For(b.Id);
+                        <BoardCard @key="b.Id" Board="b" OnOpen="Open" OnRename="Rename" OnDelete="AskDelete" OnCopy="CopyKey"
+                                   CanRename="Permissions.CanRenameBoard(access)" CanDelete="Permissions.CanDeleteBoard(Me, access)"
+                                   CanConfigure="Permissions.CanManageConfig(access)" CanManageMembers="Permissions.CanManageMembers(access)"
+                                   OnTaskTypes="bb => _typesBoard = bb" OnStatuses="bb => _statusesBoard = bb" OnAccess="bb => _accessBoard = bb"
+                                   CanSaveTemplate="CanManage && Permissions.CanManageConfig(access)"
+                                   OnSaveTemplate="bb => _templateBoard = bb" OnApplyConfig="bb => _configSource = bb" />
+                    }
+                </div>
+            }
+        }
+    </div>
 </div>
 
 @if (_createOpen)
@@ -201,11 +221,6 @@
     }
 
     private void OpenCreate() => _createOpen = true;
-
-    private void OnNewCardKey(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter") _createOpen = true;
-    }
 
     private void Open(BoardResponse b)
     {

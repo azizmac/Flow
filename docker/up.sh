@@ -32,10 +32,16 @@ done
 
 cd "$ROOT"
 
-# Переменные читают оба стека; без файла берутся значения по умолчанию из compose.
+# Не заменяем значения в существующем файле при обновлении.
 if [ ! -f .env ]; then
-    cp .env.example .env
-    echo ".env создан из .env.example — проверьте порты и пароли"
+    (
+        umask 077
+        bootstrap=$(openssl rand -hex 24)
+        agent=$(openssl rand -hex 24)
+        sed -e "s/^BOOTSTRAP_PASSWORD=$/BOOTSTRAP_PASSWORD=$bootstrap/" \
+            -e "s/^OPENCODE_SERVER_PASSWORD=$/OPENCODE_SERVER_PASSWORD=$agent/" .env.example > .env
+    )
+    echo ".env создан. Начальный пароль владельца находится в BOOTSTRAP_PASSWORD."
     echo
 fi
 
@@ -43,7 +49,17 @@ sh docker/data/init-env.sh
 
 echo
 echo "== данные =="
-docker compose -f docker-compose.data.yml up -d
+# Учитываем .env и переменные процесса в том же порядке, что и Compose.
+config=$(docker compose config --environment)
+enabled=$(printf '%s\n' "$config" | sed -n 's/^OPENCODE_ENABLED=//p' | tr '[:upper:]' '[:lower:]')
+url=$(printf '%s\n' "$config" | sed -n 's/^OPENCODE_API_URL=//p')
+unset config
+url=${url:-http://opencode:4096}
+if [ "${enabled:-true}" = true ] && [ "${url%/}" = http://opencode:4096 ]; then
+    docker compose -f docker-compose.data.yml up -d
+else
+    docker compose -f docker-compose.data.yml up -d --scale opencode=0 --scale opencode-egress=0
+fi
 
 echo
 echo "== приложение =="

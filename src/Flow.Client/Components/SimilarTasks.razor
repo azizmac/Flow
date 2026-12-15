@@ -30,6 +30,8 @@
 }
 
 @code {
+    [Parameter, EditorRequired] public Guid BoardId { get; set; }
+
     /// <summary>Карточка существующей задачи: похожие ищутся по её вектору.</summary>
     [Parameter] public Guid? TaskId { get; set; }
 
@@ -45,15 +47,17 @@
 
     private List<SearchResultItem> _items = [];
     private bool _loading;
-    private string _loaded = "";
+    private (Guid Board, Guid? TaskId, string Title, int Limit) _loaded;
     private CancellationTokenSource? _cts;
 
     protected override async Task OnParametersSetAsync()
     {
-        var key = TaskId?.ToString() ?? Title?.Trim() ?? "";
+        var key = (BoardId, TaskId, Title?.Trim() ?? "", Limit);
         if (key == _loaded)
             return;
 
+        if (BoardId != _loaded.Board || TaskId != _loaded.TaskId)
+            _items.Clear();
         _loaded = key;
         await LoadAsync();
     }
@@ -64,13 +68,21 @@
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
+        _loading = false;
 
         try
         {
+            if (BoardId == Guid.Empty)
+            {
+                Apply([]);
+                return;
+            }
+
             if (TaskId is { } taskId)
             {
                 _loading = true;
                 var similar = await Api.GetSimilarTasks(taskId, Limit, ct);
+                ct.ThrowIfCancellationRequested();
                 Apply(similar.Ok ? similar.Value! : []);
                 return;
             }
@@ -88,7 +100,8 @@
             _loading = true;
             StateHasChanged();
 
-            var found = await Api.Search(title, [SearchSourceType.Task], limit: Limit, ct: ct);
+            var found = await Api.Search(title, [SearchSourceType.Task], boardId: BoardId, limit: Limit, ct: ct);
+            ct.ThrowIfCancellationRequested();
             Apply(found.Ok ? found.Value!.Items : []);
         }
         catch (OperationCanceledException)
@@ -99,7 +112,7 @@
 
     private void Apply(IReadOnlyList<SearchResultItem> items)
     {
-        _items = [.. items];
+        _items = items.Where(item => item.BoardId == BoardId && !item.IsClosed).ToList();
         _loading = false;
         StateHasChanged();
     }

@@ -48,6 +48,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         services.AddFlowApplication();
         // В Flow.Auth эти тесты не ходят: учётные записи всегда «создаются» успешно.
         services.AddSingleton<IAccountService, AlwaysSucceedingAccountService>();
+        services.AddSingleton<IFlowAgentClient, Ai.TestAgent>();
         // Вложения кладём в память: S3-клиент проверяется отдельным тестом против MinIO.
         services.AddSingleton<IFileStorage>(Storage);
         services.AddSingleton<IGitSecretProtector>(new FakeGitSecretProtector());

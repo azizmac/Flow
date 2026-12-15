@@ -154,6 +154,30 @@ public class GitAutomationTests
     }
 
     [Fact]
+    public async Task Smart_Commit_Without_Url_Runs_Once_Even_After_Another_Branch_Push()
+    {
+        var setup = await ConnectAsync();
+        const string message = "WEB-1 #comment проверено";
+        string Payload(string branch) => System.Text.Json.JsonSerializer.Serialize(new
+        {
+            @ref = $"refs/heads/{branch}",
+            after = "abcd1234",
+            commits = new[] { new { id = "abcd1234", message, author = new { email = "owner@example.com" } } }
+        });
+        async Task<int> CountAsync() => (await setup.Context.Mediator.Send(
+            new TaskCommentListQuery(Owner, setup.TaskId), CancellationToken.None))!.Count;
+
+        await DeliverAsync(setup, "push", Payload("feature"), "feature-1");
+        Assert.Equal(0, await CountAsync());
+        await DeliverAsync(setup, "push", Payload("main"), "main-1");
+        Assert.Equal(1, await CountAsync());
+        await DeliverAsync(setup, "push", Payload("main"), "main-2");
+        await DeliverAsync(setup, "push", Payload("feature"), "feature-2");
+        await DeliverAsync(setup, "push", Payload("main"), "main-3");
+        Assert.Equal(1, await CountAsync());
+    }
+
+    [Fact]
     public async Task Smart_Commits_Need_The_Binding_Flag_And_History_Moves_Nothing()
     {
         var setup = await ConnectAsync(smartCommits: false);

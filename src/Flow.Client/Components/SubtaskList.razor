@@ -44,9 +44,11 @@
             {
                 <div class="subtask-add">
                     <TaskTypeIcon Kind="childType.Kind" Name="@childType.Name" Size="13" />
-                    <input id="@_inputId" class="subtask-input" placeholder="@($"Новая подзадача ({childType.Name.ToLowerInvariant()}) — Enter")"
-                           maxlength="200" value="@_draft" disabled="@_busy" autocomplete="off"
-                           @oninput="e => _draft = e.Value?.ToString() ?? string.Empty" @onkeydown="OnKey" />
+                    <input id="@_inputId" class="subtask-input" placeholder="Новая подзадача" title="@($"Новая подзадача ({childType.Name.ToLowerInvariant()}) — Enter")"
+                           maxlength="200" @bind="_draft" disabled="@_busy" autocomplete="off" aria-label="Новая подзадача" enterkeyhint="done"
+                           @bind:event="oninput" @onkeydown="OnKey" />
+                    <button type="button" class="icon-lnk task-mobile" disabled="@(_busy || string.IsNullOrWhiteSpace(_draft))"
+                            aria-label="Добавить подзадачу" @onclick="AddSubtask">Добавить</button>
                 </div>
             }
         }
@@ -102,9 +104,11 @@
 
     private static int Percent(int done, int total) => total == 0 ? 0 : (int)Math.Round(100.0 * done / total);
 
-    private async Task OnKey(KeyboardEventArgs e)
+    private Task OnKey(KeyboardEventArgs e) => e.Key == "Enter" ? AddSubtask() : Task.CompletedTask;
+
+    private async Task AddSubtask()
     {
-        if (e.Key != "Enter" || _busy)
+        if (_busy)
             return;
 
         var title = _draft.Trim();

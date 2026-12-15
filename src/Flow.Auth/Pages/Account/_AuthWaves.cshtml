@@ -1,0 +1,37 @@
+@* Пока строится поверхность воды и на устройствах без WebGL остаётся лёгкая SVG-волна. *@
+<div class="auth-waves" aria-hidden="true">
+    <canvas></canvas>
+    <svg viewBox="0 0 1200 800" preserveAspectRatio="none" focusable="false" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <path id="auth-swell" d="M0 400 C390 -80 810 880 1200 400 S2010 880 2400 400 V1200 H0Z" />
+            <linearGradient id="auth-blue" x1="0" y1="0" x2="0" y2="62%">
+                <stop stop-color="var(--brand-blue)" />
+                <stop offset=".54" stop-color="var(--brand-blue)" stop-opacity=".48" />
+                <stop offset="1" stop-color="var(--bg-deep)" stop-opacity=".1" />
+            </linearGradient>
+            <linearGradient id="auth-reflection" gradientUnits="userSpaceOnUse" x2="1200" spreadMethod="repeat">
+                <stop stop-color="var(--brand-blue)" stop-opacity=".26" />
+                <stop offset=".21" stop-color="currentColor" stop-opacity=".85" />
+                <stop offset=".52" stop-color="var(--brand-blue)" stop-opacity=".38" />
+                <stop offset=".8" stop-color="currentColor" stop-opacity=".55" />
+                <stop offset="1" stop-color="var(--brand-blue)" stop-opacity=".26" />
+            </linearGradient>
+            <linearGradient id="auth-depth" x1="0" y1="0" x2="0" y2="38%">
+                <stop stop-color="var(--bg-deep)" stop-opacity=".24" />
+                <stop offset="1" stop-color="var(--bg-deep)" stop-opacity=".95" />
+            </linearGradient>
+        </defs>
+        <g class="auth-wave-far" opacity=".45">
+            <use href="#auth-swell" y="-90" fill="url(#auth-blue)" stroke="url(#auth-reflection)" />
+        </g>
+        <g class="auth-wave-main">
+            <use href="#auth-swell" y="12" fill="url(#auth-blue)" />
+            <use href="#auth-swell" y="12" fill="url(#auth-reflection)" fill-opacity=".12" stroke="url(#auth-reflection)" />
+        </g>
+        <g class="auth-wave-near">
+            <use href="#auth-swell" y="122" fill="none" stroke="url(#auth-reflection)" opacity=".42" />
+            <use href="#auth-swell" y="140" fill="url(#auth-depth)" stroke="url(#auth-reflection)" />
+        </g>
+    </svg>
+</div>
+<script src="~/_content/Flow.Auth/js/water.js" asp-append-version="true" defer></script>

@@ -278,10 +278,12 @@ internal sealed class GitIntegrationJobHandlers(
                 foreach (var task in targets)
                 {
                     var link = await LinkAsync(task, GitDevelopmentLinkKind.Commit, commit.Sha);
-                    // Коммит уже видели в ветке по умолчанию (повторный push, merge-коммит) — команды не выполняем второй раз.
-                    var seenOnDefault = link.Url.Length > 0 && link.SourceBranch == repository.DefaultBranch;
-                    var indexed = link.Url.Length == 0 ? default : GitSearch.Snapshot(link);
-                    link.Apply(commit.Url, title, null, commit.AuthorLogin ?? commit.AuthorEmail, author, branch, null, commit.Timestamp);
+                    // У коммита может не быть URL. После первого push в основную ветку сохраняем её
+                    // даже при повторной доставке того же SHA из другой ветки.
+                    var seenOnDefault = link.SourceBranch == repository.DefaultBranch;
+                    var indexed = link.SourceBranch is null ? default : GitSearch.Snapshot(link);
+                    link.Apply(commit.Url, title, null, commit.AuthorLogin ?? commit.AuthorEmail, author,
+                        seenOnDefault ? repository.DefaultBranch : branch, null, commit.Timestamp);
                     Reindex(link, task, indexed);
                     if (smart.TryGetValue(task.Id, out var commands) && !seenOnDefault && _boards![task.BoardId].SmartCommits)
                         await automation.OnSmartCommitAsync(task, link, commit, author, commands, ct);

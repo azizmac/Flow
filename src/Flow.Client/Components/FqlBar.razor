@@ -15,11 +15,12 @@
     <div class="fql-line @(Error is not null ? "error" : "")">
         <span class="fql-tag">FQL</span>
         <div class="fql-input-wrap">
-            <input id="@InputId" class="fql-input" value="@_text" autocomplete="off" spellcheck="false"
+            <input id="@InputId" class="fql-input" autocomplete="off" spellcheck="false"
                    placeholder="assignee = me() AND statusCategory != done"
                    title="Например: project = WEB AND assignee = me() AND statusCategory != done ORDER BY priority DESC"
                    data-listnav="@(_items.Count > 0 ? "1" : null)"
-                   @oninput="OnInput" @onkeydown="OnKey" @onclick="Suggest" @onblur="OnBlur" />
+                   @bind="_text" @bind:event="oninput" @bind:after="OnInput"
+                   @onkeydown="OnKey" @onclick="Suggest" @onblur="OnBlur" />
             @if (_items.Count > 0)
             {
                 <div class="fql-suggest flow-pop-list" role="listbox">
@@ -85,6 +86,7 @@
             return;
 
         _shownValue = Value;
+        _cts?.Cancel();
         _text = Value ?? "";
         _items = [];
     }
@@ -97,10 +99,10 @@
         _ => "·"
     };
 
-    private void OnInput(ChangeEventArgs e)
+    private Task OnInput()
     {
-        _text = e.Value?.ToString() ?? "";
-        _ = SuggestLaterAsync();
+        _items = [];
+        return SuggestLaterAsync();
     }
 
     private Task Suggest() => SuggestLaterAsync(immediate: true);
@@ -108,7 +110,7 @@
     private async Task SuggestLaterAsync(bool immediate = false)
     {
         _cts?.Cancel();
-        var cts = _cts = new CancellationTokenSource();
+        using var cts = _cts = new CancellationTokenSource();
         try
         {
             if (!immediate)
@@ -126,14 +128,23 @@
             _active = 0;
             await InvokeAsync(StateHasChanged);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             // Печатают дальше — старые подсказки не нужны.
+        }
+        finally
+        {
+            if (_cts == cts) _cts = null;
         }
     }
 
     private async Task OnKey(KeyboardEventArgs e)
     {
+        if (e.Key == "Escape")
+        {
+            OnBlur();
+            return;
+        }
         if (_items.Count > 0)
         {
             switch (e.Key)
@@ -147,9 +158,6 @@
                 case "Tab" or "Enter":
                     await Insert(_items[_active]);
                     return;
-                case "Escape":
-                    _items = [];
-                    return;
             }
         }
 
@@ -159,6 +167,8 @@
 
     private async Task Insert(FqlSuggestion item)
     {
+        if (!_items.Contains(item)) return;
+        _cts?.Cancel();
         var from = Math.Clamp(_replaceFrom, 0, _text.Length);
         var length = Math.Clamp(_replaceLength, 0, _text.Length - from);
         _text = _text[..from] + item.Insert + _text[(from + length)..];
@@ -181,12 +191,10 @@
         await OnApply.InvokeAsync(_text.Trim());
     }
 
-    private async Task OnBlur()
+    private void OnBlur()
     {
-        // Клик по подсказке срабатывает на mousedown раньше blur; здесь только закрываем список.
-        await Task.Delay(100);
+        _cts?.Cancel();
         _items = [];
-        await InvokeAsync(StateHasChanged);
     }
 
     public void Dispose() => _cts?.Cancel();

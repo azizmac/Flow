@@ -1,0 +1,303 @@
+/* На широком экране все пары полей остаются в сетке карточки. */
+.task-fields-extra { display: contents; }
+.task-mobile { display: none; }
+.drawer-caption { font: var(--fw-semibold) 12.5px var(--font-display); color: var(--text-tertiary); }
+
+@media (max-width: 820px) {
+    /* У формы создания всегда видны заголовок и кнопки. Прокручивается только содержимое. */
+    .drawer {
+        width: 100%;
+        border-left: none;
+        background: #102e26;
+    }
+    .drawer-head {
+        position: relative;
+        gap: 6px;
+        padding: 8px 12px 8px 16px;
+    }
+    .drawer-create-head .drawer-caption { font-size: 15px; color: var(--text-primary); }
+    .drawer-head > div:first-child { min-width: 0; }
+    .drawer-task-head > div:last-child { flex: none; }
+    .drawer-task-head .save-state {
+        position: absolute;
+        bottom: 4px;
+        left: 16px;
+        margin: 0;
+        font-size: 11px;
+    }
+    .drawer-task-head:has(.save-state) .code { padding-bottom: 14px; }
+    .drawer-task-head .drawer-copy-code,
+    .drawer-task-head .drawer-expand,
+    .drawer .drawer-task-foot,
+    .drawer-foot .kbd-hint { display: none; }
+    .drawer-body {
+        gap: 16px;
+        padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+        overscroll-behavior: contain;
+        scroll-padding-block: 16px;
+    }
+    .drawer-body > * { min-width: 0; flex: none; }
+    .drawer-body .tpl-pick { flex-wrap: wrap; margin-bottom: 0; }
+    .drawer-foot {
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+        background: #102e26;
+    }
+    .drawer-foot > div:last-child { width: 100%; }
+    .drawer-foot .ds-btn:last-child { flex: 1; }
+
+    /* Полноэкранная задача. Код остаётся в шапке, сразу под названием есть переход к полям. */
+    .main > .topbar.task-topbar { flex-wrap: nowrap; padding-block: 8px; }
+    .task-topbar .topbar-left { min-width: 0; gap: 4px; }
+    .main > .task-topbar.topbar .topbar-right { flex: none; flex-wrap: nowrap; }
+    .task-topbar .topbar-crumbs > :not(.code),
+    .task-page-main > div:first-child > .code { display: none; }
+    :is(.task-topbar, .drawer-head) .code { white-space: normal; overflow-wrap: anywhere; }
+    :is(.task-topbar, .drawer-head) .ds-iconbtn { min-width: 40px; min-height: 40px; }
+    .content.task-page {
+        flex-direction: column;
+        gap: 20px;
+        padding: 16px;
+        background: #102e26;
+        scroll-padding-block: 16px;
+    }
+    .task-page .task-page-main, .task-page .task-page-side {
+        flex: none;
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+        gap: 16px;
+    }
+    .task-page-side .side-card, .drawer-body > .meta-grid {
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: #163a30;
+    }
+
+    /* Размеры кнопок и полей для ввода с телефона. */
+    .task-mobile { display: inline-flex; }
+    :is(.task-page, .drawer, .flow-modal, .task-topbar) .icon-lnk {
+        min-height: 36px;
+        font-size: 13px;
+        color: #c3d6cf;
+    }
+    :is(.task-page, .drawer, .flow-modal) .icon-lnk.danger { color: #ffa79f; }
+    :is(.task-page, .drawer, .flow-modal) .icon-lnk:disabled { opacity: .52; }
+    :is(.task-page, .drawer, .flow-modal) .ds-btn {
+        min-height: 42px;
+        height: auto;
+        padding: 8px 12px;
+        border-radius: 10px;
+        font-size: 14px;
+        line-height: 1.25;
+        white-space: normal;
+    }
+    :is(.task-page, .drawer, .flow-modal) :is(input, textarea, .cm-content, .mud-input-root) {
+        min-width: 0;
+        font-size: 16px;
+        scroll-margin-block: 12px;
+    }
+    .drawer .drawer-title, .drawer-body .title-input, .task-page .task-page-title, .task-page .task-page-title input {
+        font: var(--fw-semibold) 20px/1.3 var(--font-display);
+        overflow-wrap: anywhere;
+    }
+    .drawer-body .title-input:focus, .task-page-title input:focus, .subtask-add .subtask-input:focus {
+        box-shadow: 0 1px var(--accent);
+    }
+    :is(.task-page, .drawer) :is(.section-title, .desc-head .meta-k, .subtasks-head .meta-k) {
+        margin: 0;
+        font: var(--fw-semibold) 16px/1.3 var(--font-display);
+        color: var(--text-primary);
+        text-transform: none;
+        letter-spacing: normal;
+    }
+
+    /* Длинные названия и выбранные значения не расширяют вторую колонку. */
+    :is(.drawer, .task-page, .flow-modal) .meta-grid {
+        grid-template-columns: clamp(88px, 28vw, 124px) minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+    }
+    .task-fields .task-status-label, .task-fields-extra:not(.expanded) { display: none; }
+    .task-status {
+        display: flex;
+        grid-column: 1 / -1;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-width: 0;
+    }
+    .task-status .icon-lnk { flex: none; color: var(--accent); }
+    .task-status [aria-expanded="true"] svg { transform: rotate(180deg); }
+    :is(.drawer, .task-page, .flow-modal) .meta-grid .meta-k {
+        margin-top: 0;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+    }
+    :is(.drawer, .task-page, .flow-modal) .meta-grid .meta-k:not(.req) { color: #a6c1b6; }
+    .meta-grid .meta-section { text-transform: none; letter-spacing: normal; font-size: 14px; }
+    .meta-grid .meta-v, .meta-grid .meta-v .val, .meta-grid .meta-v > a,
+    .meta-grid .ucard-anchor, .meta-grid .ucard-anchor .icon-lnk,
+    :is(.task-page, .drawer, .flow-modal) :is(.status-pill, .status-sel .lbl, .assignee-sel .lbl, .board-sel-name) {
+        min-width: 0;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .meta-grid .meta-v { flex-wrap: wrap; }
+    .meta-grid .board-sel.compact { gap: 6px; flex-wrap: wrap; }
+    .meta-grid .board-sel-name { flex: 1 1 72px; }
+    .meta-grid :is(.mud-menu, .mud-menu-activator, .board-sel.compact, .mud-input-control) {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .meta-grid :is(.status-sel, .assignee-sel, .board-sel.compact, .mud-input) {
+        min-height: 38px;
+        max-width: 100%;
+        border-radius: 8px;
+    }
+    .meta-grid .date-pill .mud-input { width: 164px; }
+    .meta-grid .est-input { min-height: 38px; }
+    .meta-grid .est-input.pts { width: 72px; }
+    .meta-grid .est-input.time { width: 132px; }
+
+    /* Описание, чек-лист, связи и файлы. */
+    :is(.task-page, .drawer) .desc-box:not(.tl-body) {
+        min-height: 64px;
+        padding: 12px;
+    }
+    :is(.task-page, .drawer) :is(.desc-box, .tl-event-body, .tl-card, .att-upload, .att-queue) {
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
+    :is(.task-page, .drawer) .desc-box { overflow-x: auto; }
+    :is(.task-page, .drawer) :is(.desc-head, .desc-actions, .subtasks-head, .att-head, .rec-line,
+        .link-add-actions, .inline-actions, .md-actions, .tl-card-head, .link-target, .att-row) { flex-wrap: wrap; }
+    .subtasks-head .subtasks-bar { flex: 1 1 72px; }
+    .subtask-row .subtask-title, .att-main .att-name, .similar-row .similar-title,
+    .dev-row .dev-title, .dev-row .dev-kind {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .dev-block .dev-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; padding-block: 10px; }
+    .dev-row .dev-title, .dev-row .hint { grid-column: 1 / -1; overflow-wrap: anywhere; }
+    .dev-row .dev-state { grid-area: 1 / 2; }
+    .subtasks .subtask-row { flex-wrap: wrap; }
+    .subtasks .subtask-row .subtask-title { order: 1; flex-basis: 100%; }
+    .subtask-add .subtask-input { min-width: 0; min-height: 42px; }
+    .check-row .check-actions { opacity: 1; }
+    :is(.check-actions, .link-row, .flow-modal) .st-arrow { min-width: 32px; min-height: 32px; }
+    .link-add .seg-btn, .flow-modal :is(.seg-btn, .st-flag) { min-height: 36px; }
+    .att-row .att-main { flex-basis: calc(100% - 52px); }
+    .att-row > a.icon-lnk { margin-left: 50px; }
+    .att-queue .att-q-row { gap: 6px; }
+
+    /* Лента и редактор. Команды форматирования прокручиваются отдельно от текста. */
+    .timeline .timeline-head { flex-wrap: wrap; gap: 8px; }
+    .timeline .seg { max-width: 100%; }
+    .timeline .seg .seg-btn { min-height: 36px; padding: 6px 8px; font-size: 12px; }
+    .timeline :is(.tl-comment, .tl-event) { gap: 8px; }
+    .timeline .tl-card { padding: 10px; }
+    .tl-card-head .tl-card-actions { opacity: 1; gap: 8px; flex-wrap: wrap; }
+    .tl-card-actions .md-tool {
+        width: auto;
+        min-height: 36px;
+        gap: 4px;
+        font-size: 12px;
+        color: #c3d6cf;
+    }
+    .tl-card-actions .md-tool.danger { color: #ffa79f; }
+    .tl-composer > .avatar, .md-shortcut { display: none; }
+    .md-editor .md-tools {
+        max-width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+    }
+    .md-tools .md-tool { flex: none; min-width: 36px; min-height: 38px; }
+    .md-tools label.md-tool { order: -1; width: auto; gap: 4px; padding-inline: 8px; }
+    .md-text .cm-scroller { max-height: 40dvh; }
+    .md-editor .md-mention { width: 100%; left: 0; max-height: min(32dvh, 200px); }
+    .md-foot .hint { white-space: normal; }
+
+    /* В длинных диалогах один вертикальный скролл, кнопки и поля переносятся по ширине. */
+    .mud-dialog.flow-modal {
+        max-width: calc(100vw - 24px);
+        max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        padding: 16px;
+        gap: 16px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scroll-padding-block: 16px;
+        background: #102e26;
+    }
+    .flow-modal .flow-modal-content {
+        flex: none;
+        min-width: 0;
+        gap: 16px;
+        overflow: visible;
+        overflow-wrap: anywhere;
+    }
+    .flow-modal .flow-modal-title { flex: none; overflow-wrap: anywhere; }
+    .flow-modal .ds-field-row .mud-input > .mud-input-root,
+    .flow-modal .ds-field-row .ds-select { font-size: 16px; }
+    .flow-modal .modal-actions { flex: none; flex-wrap: wrap; gap: 8px; }
+    .flow-modal :is(.tt-row, .tt-actions, .st-main, .st-actions, .pa-row, .pa-add, .wd-row, .rs-facts, .git-bind, .tpl-row, .st-delete) {
+        flex-wrap: wrap;
+    }
+    .flow-modal .st-move { flex-direction: row; }
+    .flow-modal .st-actions { flex-basis: 100%; }
+    .flow-modal .st-delete { padding-inline: 0; }
+    .flow-modal .tt-actions { flex-shrink: 1; }
+    .flow-modal .tt-sub { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .flow-modal .tt-sub-title { grid-column: 1 / -1; }
+    .flow-modal .mud-simple-table { max-width: 100%; overflow-x: auto; }
+    .flow-modal .pa-user { flex-basis: 60%; }
+    .flow-modal .wd-row > * { flex: 1 1 160px; }
+    .flow-modal .sd-dates { flex-wrap: wrap; }
+    .flow-modal .sd-date { flex: 1 1 180px; min-width: 0; }
+    .flow-modal :is(.sc-row, .cf-form-row, .git-auto, .form-2col) { grid-template-columns: minmax(0, 1fr); }
+    /* MudPopover вычисляет max-width и left относительно триггера в inline-стиле. */
+    .mud-popover.flow-pop { max-width: calc(100vw - 24px) !important; }
+    .flow-pop .pop-search input { font-size: 16px; }
+    .flow-pop .pop-item.mud-menu-item .mud-menu-item-text { white-space: normal; overflow-wrap: anywhere; }
+    .flow-pop .pop-item.mud-menu-item { min-height: 40px; }
+}
+
+@media (max-width: 500px) {
+    .task-topbar .topbar-crumbs .code {
+        font: var(--fw-semibold) 13px var(--font-mono);
+        color: var(--accent);
+    }
+    .task-topbar .topbar-right .icon-lnk {
+        max-width: 36vw;
+        white-space: normal;
+        line-height: 1.15;
+    }
+    .mud-popover.flow-pop {
+        left: 12px !important;
+        width: calc(100vw - 24px);
+        max-height: min(58dvh, 420px) !important;
+        overflow-y: auto;
+    }
+}
+
+@media (max-width: 820px) and (min-height: 481px) {
+    /* В длинной форме кнопки остаются в пределах видимой области. */
+    .mud-dialog.flow-modal { scroll-padding-bottom: 84px; }
+    .flow-modal .modal-actions {
+        position: sticky;
+        z-index: 1;
+        bottom: -16px;
+        padding: 12px 0 16px;
+        margin-bottom: -16px;
+        background: #102e26;
+        border-top: 1px solid var(--border);
+    }
+}
+
+@media (max-width: 820px) and (max-height: 480px) {
+    .drawer-head { padding-block: 4px; }
+    .drawer-foot { padding-block: 4px calc(4px + env(safe-area-inset-bottom)); }
+    .drawer-body { padding-block: 12px; }
+}

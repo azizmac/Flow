@@ -10,7 +10,15 @@
          TransformOrigin="Origin.TopLeft" Dense="true" DropShadow="false" Ripple="false" AriaLabel="Сохранённые фильтры">
     <ActivatorContent>
         <button type="button" class="seg-btn solo @(Current is not null ? "on" : "")" @onclick="Toggle" title="Сохранённые фильтры">
-            <Icon Name="list" Size="12" />@(Current?.Name ?? "Фильтры")
+            <Icon Name="list" Size="12" />
+            @if (Current is not null)
+            {
+                @Current.Name
+            }
+            else
+            {
+                <span class="tasks-desktop">Фильтры</span><span class="tasks-mobile">Сохранённые</span>
+            }
         </button>
     </ActivatorContent>
     <ChildContent>

@@ -16,18 +16,20 @@
 
 <PageTitle>Люди — Flow</PageTitle>
 
-<div class="topbar">
+<div class="topbar directory-head @(_groupsTab ? "groups-open" : "")">
     <div class="topbar-left"><h2>Люди</h2></div>
     <div class="topbar-right">
-        <SearchBox Placeholder="@("Имя, @username или почта...")" Value="@_search" ValueChanged="v => _search = v" />
+        <SearchBox Placeholder="@("Имя, @логин или почта")" Value="@_search" ValueChanged="v => _search = v" />
         @if (CanManageUsers)
         {
-            <DsButton Variant="primary" Size="md" Icon="user-plus" OnClick="OpenCreate">Добавить</DsButton>
+            <DsButton Variant="primary" Size="md" Icon="user-plus" OnClick="OpenCreate">
+                <span>Добавить<span class="directory-person"> человека</span></span>
+            </DsButton>
         }
     </div>
 </div>
 
-<div class="content no-scroll">
+<div class="content no-scroll directory">
     @if (_loading)
     {
         <div class="meta-line">Загрузка…</div>
@@ -46,7 +48,7 @@
             <DsTabs Items="Tabs" Value="@TabKey" ValueChanged="SelectTab" AriaLabel="Разделы «Людей»" />
             @if (!_groupsTab)
             {
-                <div class="meta-line">@Ru.People(Visible.Count)@(HasSearch ? " найдено" : "")</div>
+                <div class="meta-line @(HasSearch ? "" : "directory-total")">@Ru.People(Visible.Count)@(HasSearch ? " найдено" : "")</div>
             }
         </div>
 
@@ -83,21 +85,21 @@
                     @foreach (var u in Visible)
                     {
                         <div class="user-row user-cols @(u.IsActive ? "" : "off") @(_flashId == u.Id ? "flash" : "")" @key="u.Id" id="@("user-" + u.Id.ToString("N"))"
-                             style="--i:@(Math.Min(i++, 12))" @onclick="() => Open(u)">
+                             style="--i:@(Math.Min(i++, 12))">
                             <div><Avatar User="u" Size="30" /></div>
-                            <div class="user-cell-name">
+                            <a class="user-cell-name" href="@($"users/{u.Id}")">
                                 <div class="user-name">@u.FullName @if (State.CurrentUserId == u.Id) { <span class="me-chip">это я</span> }</div>
                                 <div class="user-un">@@@u.Username</div>
-                            </div>
-                            <div class="user-job">@(string.IsNullOrEmpty(u.JobTitle) ? "—" : u.JobTitle)</div>
+                            </a>
+                            <div class="user-job @(string.IsNullOrEmpty(u.JobTitle) ? "no-job" : "")">@(string.IsNullOrEmpty(u.JobTitle) ? "—" : u.JobTitle)</div>
                             <div class="user-mail" title="@u.Email">@u.Email</div>
-                            <div>
-                                <RolePicker Value="u.Role" Allowed="Permissions.AssignableRoles(Me, u)" OnChange="role => ChangeRole(u, role)" />
-                            </div>
-                            <div>
+                            <div class="user-access">
+                                <div class="user-role">
+                                    <RolePicker Value="u.Role" Allowed="Permissions.AssignableRoles(Me, u)" OnChange="role => ChangeRole(u, role)" />
+                                </div>
                                 <span class="status-pill"><span class="sd" style="background:@Permissions.StatusColor(u.Status)"></span>@Permissions.StatusLabel(u.Status)</span>
                             </div>
-                            <div>
+                            <div class="user-actions">
                                 <UserMenu User="u" CanDeactivate="Permissions.CanDeactivate(Me, u)"
                                           OnOpen="() => Open(u)" OnCopy="() => CopyUsername(u)"
                                           OnDeactivate="() => SetActive(u, false)" OnActivate="() => SetActive(u, true)" />
@@ -199,7 +201,12 @@
     {
         _createOpen = false;
         Directory.Put(u);
-        Toasts.Ok($"{u.FullName} добавлен — @{u.Username}");
+        if (u.InvitationSent == false)
+            Toasts.Warning($"Пользователь @{u.Username} создан. Не удалось отправить приглашение. Повторим отправку при входе.");
+        else if (u.InvitationSent == true)
+            Toasts.Ok($"Пользователь @{u.Username} создан. Приглашение отправлено на {u.Email}.");
+        else
+            Toasts.Ok($"{u.FullName} добавлен — @{u.Username}");
         _flashId = u.Id;
         StateHasChanged();
         await Browser.ScrollIntoViewAsync("user-" + u.Id.ToString("N"));

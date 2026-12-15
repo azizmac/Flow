@@ -39,7 +39,9 @@ public sealed class FakeUserRepository : IUserRepository
         Task.FromResult<IReadOnlyList<User>>(_users.Where(u => usernames.Contains(u.Username)).ToList());
 
     public Task<int> CountByRoleAsync(UserRole role, CancellationToken cancellationToken) =>
-        Task.FromResult(_users.Count(u => u.Role == role));
+        Task.FromResult(_users.Count(u => u.Role == role && u.IsActive));
+
+    public Task LockRoleChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public void Add(User user) => _users.Add(user);
 }

@@ -2,12 +2,28 @@
 @implements IDisposable
 @inject IFlowApi Api
 
+@if (_agent?.CanRun == true || _settingsError is not null)
+{
 <section class="requirements-assistant" aria-label="Подсказки по требованиям задачи" aria-busy="@_busy">
+    @if (_agent is { } agent)
+    {
+        <AgentModel Settings="agent" ExternalNotice="Внешний провайдер получит название и ключ проекта, черновик задачи, имена репозиториев, ревизии и фрагменты кода." />
+    }
+    else if (_settingsError is not null)
+    {
+        <div class="requirements-assistant-error" role="alert">
+            <span>Не удалось загрузить настройки OpenCode. @_settingsError</span>
+            <DsButton Size="sm" Variant="secondary" OnClick="LoadSettings">Повторить</DsButton>
+        </div>
+    }
     <div class="requirements-assistant-actions">
         <DsButton Variant="secondary" Size="sm" Icon="message" Busy="_busy" Disabled="@(!CanReview)" OnClick="Review">
             Что нужно учесть?
         </DsButton>
-        <span class="hint">По описанию задачи и кодовым базам проекта.</span>
+        @if (_agent is { Mode: AgentMode.Local, LocalModel: not null })
+        {
+            <span class="hint">По описанию задачи и кодовым базам проекта.</span>
+        }
     </div>
 
     @if (_busy)
@@ -78,6 +94,7 @@
         </div>
     }
 </section>
+}
 
 @code {
     [Parameter, EditorRequired] public Guid BoardId { get; set; }
@@ -87,6 +104,8 @@
     [Parameter] public bool Disabled { get; set; }
 
     private TaskRequirementsResponse? _answer;
+    private AgentSettingsResponse? _agent;
+    private string? _settingsError;
     private string? _error;
     private string? _reviewedTitle;
     private string? _reviewedDescription;
@@ -98,13 +117,14 @@
     private bool _busy;
     private bool _disposed;
 
-    private bool CanReview => !_disposed && !_busy && !Disabled && BoardId != Guid.Empty &&
+    private bool CanReview => !_disposed && !_busy && !Disabled && BoardId != Guid.Empty && _agent?.CanRun == true &&
+        _agent is { Mode: AgentMode.Local, LocalModel: not null } or { Mode: AgentMode.Subscription, SubscriptionModel: not null } &&
         !string.IsNullOrWhiteSpace(Description);
 
     private bool IsStale => !string.Equals(_reviewedTitle, Title, StringComparison.Ordinal) ||
         !string.Equals(_reviewedDescription, Description, StringComparison.Ordinal);
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         if (_contextBoardId == BoardId && _contextTaskId == TaskId)
             return;
@@ -114,11 +134,24 @@
         _contextTaskId = TaskId;
         _answer = null;
         _error = null;
+        await LoadSettings();
+    }
+
+    private async Task LoadSettings()
+    {
+        _agent = null;
+        _settingsError = null;
+        if (BoardId == Guid.Empty) return;
+        var version = _requestVersion;
+        var result = await Api.GetAgentSettings(BoardId);
+        if (_disposed || version != _requestVersion) return;
+        _agent = result.Value;
+        _settingsError = result.Error;
     }
 
     private async Task Review()
     {
-        if (!CanReview)
+        if (!CanReview || _agent is null)
             return;
 
         var version = ++_requestVersion;
@@ -126,7 +159,7 @@
         _requestCts = cts;
         _reviewedTitle = Title;
         _reviewedDescription = Description;
-        var request = new TaskRequirementsRequest(BoardId, Title ?? string.Empty, Description!, TaskId);
+        var request = new TaskRequirementsRequest(BoardId, Title ?? string.Empty, Description!, TaskId, _agent.Mode);
         _busy = true;
         _error = null;
         _answer = null;

@@ -1,4 +1,5 @@
-﻿using Flow.Shared.Contracts.Search;
+﻿using Flow.Domain.Entities;
+using Flow.Shared.Contracts.Search;
 
 namespace Flow.Application.Abstractions;
 
@@ -9,6 +10,9 @@ namespace Flow.Application.Abstractions;
 /// </summary>
 public interface ISearchQueryRepository
 {
+    /// <summary>После вызова модели перечитываем профиль и прямое попадание без кэша отслеживаемых сущностей.</summary>
+    Task<(User? Actor, TaskItem? Task)> RefreshAccessAsync(Guid actorId, Guid? taskId, CancellationToken cancellationToken);
+
     Task<SearchPage> SearchAsync(SearchCriteria criteria, CancellationToken cancellationToken);
 
     /// <summary>
@@ -16,8 +20,8 @@ public interface ISearchQueryRepository
     /// индексации. Исходная задача из выдачи исключается, закрытые не показываются.
     /// Пустой список — у задачи ещё нет чанков (индексация не дошла).
     /// </summary>
-    /// <param name="visibleBoardIds">Проекты, которые видит actor; null — все. Фильтр стоит внутри HNSW-запроса.</param>
-    Task<IReadOnlyList<SearchHit>> FindSimilarAsync(Guid taskId, int limit, IReadOnlyCollection<Guid>? visibleBoardIds, CancellationToken cancellationToken);
+    /// <param name="boardId">Проверенный проект исходной задачи. Ограничивает выборку до отсечения ближайших.</param>
+    Task<IReadOnlyList<SearchHit>> FindSimilarAsync(Guid taskId, Guid boardId, int limit, CancellationToken cancellationToken);
 }
 
 /// <param name="Query">Нормализованная строка запроса — уходит в websearch_to_tsquery и в подсветку.</param>
@@ -33,6 +37,7 @@ public interface ISearchQueryRepository
 /// <param name="UpdatedSince">Окно по дате источника («за неделю»).</param>
 /// <param name="VisibleBoardIds">Проекты, которые видит actor (docs/TZ_project_access.md, 4B); null — все.
 /// Чанки без проекта (люди) видны всем: справочник людей общий.</param>
+/// <param name="ExcludedTaskId">Задача, уже закреплённая по коду. Не входит в окно кандидатов и счётчик индекса.</param>
 public sealed record SearchCriteria(
     string Query,
     float[]? QueryEmbedding,
@@ -50,7 +55,8 @@ public sealed record SearchCriteria(
     bool OverdueOnly = false,
     DateTime? UpdatedSince = null,
     float[]? VisionQueryEmbedding = null,
-    IReadOnlyCollection<Guid>? VisibleBoardIds = null)
+    IReadOnlyCollection<Guid>? VisibleBoardIds = null,
+    Guid? ExcludedTaskId = null)
 {
     /// <summary>
     /// Есть ли фильтры, которых нет в чанке: исполнитель, статус, срок. Они живут в TaskItems,

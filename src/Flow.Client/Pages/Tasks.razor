@@ -19,14 +19,14 @@
 
 <PageTitle>@(CurrentBoard?.Name ?? "Задачи") — Flow</PageTitle>
 
-<div class="topbar">
+<div class="topbar tasks-topbar">
     <div class="topbar-left">
         <a class="topbar-back" href="boards" title="К проектам"><Icon Name="arrow-left" Size="18" /></a>
         @if (_renaming && CurrentBoard is not null)
         {
             <input id="board-rename" class="title-input" style="font-size:20px;letter-spacing:-0.3px;max-width:420px;"
-                   value="@_renameValue" maxlength="200"
-                   @oninput="e => _renameValue = e.Value?.ToString() ?? string.Empty"
+                   @bind="_renameValue" maxlength="200"
+                   @bind:event="oninput"
                    @onkeydown="OnRenameKey" @onblur="CommitRename" />
         }
         else
@@ -54,20 +54,21 @@
         }
         else
         {
-            <SearchBox Placeholder="Найти задачу или код..." Value="@_search" ValueChanged="OnSearchChanged" OnFql="OpenFql" />
+            <SearchBox Placeholder="Найти задачу или код..." Value="@_search" OnFql="OpenFql"
+                       ValueChanged="@(EventUtil.AsNonRenderingEventHandler<string>(this, OnSearchChanged))" />
         }
         @if (CurrentBoard is { } currentBoard)
         {
-            <a class="ds-btn secondary sm" href="@($"boards/{currentBoard.Id}/repositories")"><Icon Name="code" Size="16" />Локальные репозитории</a>
+            <a class="ds-btn secondary sm tasks-desktop" href="@($"boards/{currentBoard.Id}/repositories")"><Icon Name="code" Size="16" />Репозитории и OpenCode</a>
         }
         @if (CanCreateTask)
         {
-            <DsButton Variant="primary" Size="sm" Icon="plus" OnClick="OpenCreate" Disabled="_boards.Count == 0">Создать задачу</DsButton>
+            <DsButton Variant="primary" Size="sm" Class="tasks-create" Icon="plus" OnClick="OpenCreate" Disabled="_boards.Count == 0">Создать задачу</DsButton>
         }
     </div>
 </div>
 
-<div class="content no-scroll">
+<div class="content no-scroll tasks-body">
     @* Ветки «загрузка» здесь нет намеренно: данные запрашивает сама таблица (ServerData), и пока её нет
        в разметке, запрос не начнётся. Состояние загрузки показывает сам грид (Loading + LoadingContent). *@
     @if (_notFound)
@@ -87,8 +88,62 @@
     }
     else
     {
-        <div class="filter-row">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div class="filter-row tasks-toolbar">
+            <div class="tasks-mobile tasks-controls">
+                <TaskListMenu Label="Вид задач">
+                    <Trigger>
+                        @ViewOptions.First(o => o.View == CurrentView).Label
+                        <Icon Name="chevron-down" Size="12" />
+                    </Trigger>
+                    <ChildContent>
+                        @foreach (var option in ViewOptions)
+                        {
+                            <MudMenuItem Class="@($"pop-item {(CurrentView == option.View ? "cur" : "")}")"
+                                         OnClick="() => SelectView(option)">
+                                <Icon Name="@option.Icon" Size="16" />@option.Label
+                                @if (option.ProjectOnly && BoardId is null)
+                                {
+                                    <span class="pop-n">в проекте</span>
+                                }
+                            </MudMenuItem>
+                        }
+                    </ChildContent>
+                </TaskListMenu>
+                <button type="button" class="tasks-control @(PanelFilterCount > 0 ? "applied" : "")"
+                        aria-expanded="@(_filtersOpen ? "true" : "false")" aria-controls="tasks-filters"
+                        @onclick="() => _filtersOpen = !_filtersOpen">
+                    Фильтры
+                    @if (PanelFilterCount > 0)
+                    {
+                        <span>@PanelFilterCount</span>
+                    }
+                    else
+                    {
+                        <Icon Name="chevron-down" Size="12" />
+                    }
+                </button>
+                @if (CurrentBoard is { } selected)
+                {
+                    <TaskListMenu Label="Действия проекта" Right="true">
+                        <Trigger><Icon Name="settings" Size="14" />Проект</Trigger>
+                        <ChildContent>
+                            <div class="tasks-project-info">@selected.Key · создан @Ru.Date(selected.CreatedAt)</div>
+                            @if (Permissions.CanRenameBoard(Access.For(selected.Id)))
+                            {
+                                <MudMenuItem Class="pop-item" OnClick="StartRename"><Icon Name="edit" Size="16" />Переименовать проект</MudMenuItem>
+                            }
+                            @foreach (var tool in ProjectTools(selected))
+                            {
+                                <MudMenuItem Class="pop-item" OnClick="() => tool.Run()"><Icon Name="@tool.Icon" Size="16" />@tool.Title</MudMenuItem>
+                            }
+                            <MudMenuItem Class="pop-item" OnClick="@(() => Nav.NavigateTo($"boards/{selected.Id}/repositories"))">
+                                <Icon Name="code" Size="16" />Репозитории и OpenCode
+                            </MudMenuItem>
+                        </ChildContent>
+                    </TaskListMenu>
+                }
+            </div>
+            <div id="tasks-filters" class="tasks-filters @(_filtersOpen ? "open" : "")">
                 @* Вид — одна кнопка; остальные выезжают вправо по клику и сворачиваются после выбора. *@
                 <SegCollapse TItem="ViewOption" Items="ViewOptions" Selected="ViewOptions.First(o => o.View == CurrentView)"
                              OnSelect="SelectView"
@@ -113,6 +168,10 @@
                             title="Задачи, где я исполнитель" @onclick="ToggleMine">Мои задачи</button>
                 }
                 <FilterMenu Current="CurrentFilter" />
+                @if (PanelFilterCount > 0)
+                {
+                    <button type="button" class="tasks-mobile icon-lnk" @onclick="ResetPanelFilters">Сбросить фильтры</button>
+                }
             </div>
             <div class="filter-row-end">
                 <div class="meta-line">
@@ -123,7 +182,12 @@
                 </div>
                 @if (CurrentBoard is { } toolsBoard)
                 {
-                    @ProjectTools(toolsBoard)
+                    <div class="project-tools" role="toolbar" aria-label="Настройки проекта">
+                        @foreach (var tool in ProjectTools(toolsBoard))
+                        {
+                            <DsIconButton Icon="@tool.Icon" Size="30" Title="@tool.Title" Class="project-tool" OnClick="() => tool.Run()" />
+                        }
+                    </div>
                 }
             </div>
         </div>
@@ -166,9 +230,31 @@
         }
         else
         {
+        <div class="tasks-mobile tasks-results">
+            <span role="status">@(_loading ? "Загрузка…" : Ru.Tasks(_matched))</span>
+            <TaskListMenu Label="Сортировка задач" Right="true">
+                <Trigger>
+                    @SortLabels[_sortField]
+                    <span aria-hidden="true">@(_sortDescending ? "↓" : "↑")</span>
+                    <span class="sr-only">@(_sortDescending ? "по убыванию" : "по возрастанию")</span>
+                </Trigger>
+                <ChildContent>
+                    @foreach (var (field, label) in SortLabels)
+                    {
+                        <MudMenuItem Class="@($"pop-item {(_sortField == field ? "cur" : "")}")" OnClick="() => SortBy(field)">
+                            @label
+                            @if (_sortField == field)
+                            {
+                                <span>@(_sortDescending ? "↓" : "↑")</span>
+                            }
+                        </MudMenuItem>
+                    }
+                </ChildContent>
+            </TaskListMenu>
+        </div>
         @* Страницу и размер страницы, как и сортировку, ведём сами: встроенные переключатели таблицы в
            серверном режиме меняют только подписи пейджера, а повторный запрос не делают. *@
-        <MudDataGrid @ref="_grid" T="TaskResponse" ServerData="LoadTasks" Class="flow-grid panel" Style="@($"--code-col: {_codeColumn}px")"
+        <MudDataGrid @ref="_grid" T="TaskResponse" ServerData="LoadTasks" Class="flow-grid panel tasks-grid" Style="@($"--code-col: {_codeColumn}px")"
                      Dense="true" Hover="true" Elevation="0" SortMode="SortMode.None"
                      CurrentPage="_page" CurrentPageChanged="OnPageChanged"
                      RowsPerPage="_pageSize" RowsPerPageChanged="OnPageSizeChanged"
@@ -199,8 +285,8 @@
                         <div class="task-title">
                             @if (_renamingId == context.Item.Id)
                             {
-                                <input id="@RenameInputId" value="@_renameTaskValue" maxlength="500"
-                                       @oninput="e => _renameTaskValue = e.Value?.ToString() ?? string.Empty"
+                                <input id="@RenameInputId" @bind="_renameTaskValue" maxlength="500"
+                                       @bind:event="oninput"
                                        @onkeydown="OnTaskRenameKey" @onblur="CommitTaskRename"
                                        @onclick:stopPropagation />
                             }
@@ -253,17 +339,17 @@
                     </CellTemplate>
                 </PropertyColumn>
 
-                <PropertyColumn T="TaskResponse" TProperty="Guid?" Property="t => t.AssigneeId" Title="Кто" Sortable="false">
+                <PropertyColumn T="TaskResponse" TProperty="Guid?" Property="t => t.AssigneeId" Title="Кто" CellClass="task-cell-who" Sortable="false">
                     <HeaderTemplate>
                         <SortHeader Field="TaskSortField.Assignee" Current="_sortField" Descending="_sortDescending" OnSort="SortBy">Кто</SortHeader>
                     </HeaderTemplate>
                     <CellTemplate>
-                        <UserPicker Compact="true" Value="context.Item.AssigneeId" Disabled="!Permissions.CanAssign(Me, AccessFor(context.Item), context.Item)"
+                        <UserPicker Compact="true" ShowCompactLabel="true" Value="context.Item.AssigneeId" Disabled="!Permissions.CanAssign(Me, AccessFor(context.Item), context.Item)"
                                         OnlyUserId="OnlyAssigneeFor(context.Item.BoardId)" OnChange="id => AssignTask((context.Item, id))" />
                     </CellTemplate>
                 </PropertyColumn>
 
-                <PropertyColumn T="TaskResponse" TProperty="Guid" Property="t => t.StatusId" Title="Статус" Sortable="false">
+                <PropertyColumn T="TaskResponse" TProperty="Guid" Property="t => t.StatusId" Title="Статус" CellClass="task-cell-status" Sortable="false">
                     <HeaderTemplate>
                         <SortHeader Field="TaskSortField.Status" Current="_sortField" Descending="_sortDescending" OnSort="SortBy">Статус</SortHeader>
                     </HeaderTemplate>
@@ -341,7 +427,7 @@
     }
 </div>
 
-<Drawer Open="DrawerOpen" OnClose="CloseDrawer">
+<Drawer Open="DrawerOpen" OnClose="CloseDrawer" InitialFocus="@(_createOpen ? DefaultFocus.None : DefaultFocus.FirstChild)">
     @if (DrawerBoard is { } drawerBoard && (_createOpen || SelectedTask is not null))
     {
         <TaskDrawer Board="drawerBoard" Boards="CreatableBoards" OnBoardChanged="SetCreateBoard" Item="@(_createOpen ? null : SelectedTask)"
@@ -464,36 +550,42 @@
         }
     }
 
-    /// <summary>
-    /// Настройки открытого проекта — ряд иконок на подложках в конце строки фильтров. Раньше стояли в топбаре
-    /// рядом с названием, и широкая строка FQL на них наезжала.
-    /// </summary>
-    private RenderFragment ProjectTools(BoardResponse board)
+    private bool _filtersOpen;
+
+    private int PanelFilterCount =>
+        (StatusId is not null || TypeFilter is not null ? 1 : 0) + (Who is not null ? 1 : 0);
+
+    private static readonly IReadOnlyDictionary<TaskSortField, string> SortLabels = new Dictionary<TaskSortField, string>
+    {
+        [TaskSortField.Created] = "По дате создания",
+        [TaskSortField.Code] = "По коду",
+        [TaskSortField.Title] = "По названию",
+        [TaskSortField.Assignee] = "По исполнителю",
+        [TaskSortField.Status] = "По статусу"
+    };
+
+    private sealed record ProjectTool(string Icon, string Title, Action Run);
+
+    /// <summary>Один набор команд и прав для панели на компьютере и меню «Проект» на телефоне.</summary>
+    private IEnumerable<ProjectTool> ProjectTools(BoardResponse board)
     {
         var access = Access.For(board.Id);
-        return @<div class="project-tools" role="toolbar" aria-label="Настройки проекта">
-            @if (Permissions.CanManageConfig(access))
-            {
-                <DsIconButton Icon="list" Size="30" Title="Статусы проекта" Class="project-tool" OnClick="() => _statusesOpen = true" />
-                <DsIconButton Icon="link" Size="30" Title="Workflow проекта" Class="project-tool" OnClick="@(() => Nav.NavigateTo($"boards/{board.Id}/workflow"))" />
-                <DsIconButton Icon="settings" Size="30" Title="Типы задач проекта" Class="project-tool" OnClick="() => _typesOpen = true" />
-                <DsIconButton Icon="check-square" Size="30" Title="Поля проекта" Class="project-tool" OnClick="() => _fieldsOpen = true" />
-                <DsIconButton Icon="view" Size="30" Title="Экраны задач" Class="project-tool" OnClick="() => _screensOpen = true" />
-            }
-            @if (Permissions.CanManageTaskTemplates(access))
-            {
-                <DsIconButton Icon="copy" Size="30" Title="Шаблоны задач" Class="project-tool" OnClick="() => _templatesOpen = true" />
-            }
-            <DsIconButton Icon="calendar" Size="30" Title="Вехи проекта" Class="project-tool" OnClick="@(() => Nav.NavigateTo($"boards/{board.Id}/milestones"))" />
-            @if (Permissions.CanManageGit(access))
-            {
-                <DsIconButton Icon="code" Size="30" Title="Репозитории проекта" Class="project-tool" OnClick="() => _reposOpen = true" />
-            }
-            @if (Permissions.CanManageMembers(access))
-            {
-                <DsIconButton Icon="users" Size="30" Title="Доступ к проекту" Class="project-tool" OnClick="() => _accessOpen = true" />
-            }
-        </div>;
+        if (Permissions.CanManageConfig(access))
+        {
+            yield return new("list", "Статусы проекта", () => _statusesOpen = true);
+            yield return new("link", "Workflow проекта", () => Nav.NavigateTo($"boards/{board.Id}/workflow"));
+            yield return new("settings", "Типы задач проекта", () => _typesOpen = true);
+            yield return new("check-square", "Поля проекта", () => _fieldsOpen = true);
+            yield return new("view", "Экраны задач", () => _screensOpen = true);
+        }
+        if (Permissions.CanManageTaskTemplates(access))
+            yield return new("copy", "Шаблоны задач", () => _templatesOpen = true);
+
+        yield return new("calendar", "Вехи проекта", () => Nav.NavigateTo($"boards/{board.Id}/milestones"));
+        if (Permissions.CanManageGit(access))
+            yield return new("code", "Репозитории проекта", () => _reposOpen = true);
+        if (Permissions.CanManageMembers(access))
+            yield return new("users", "Доступ к проекту", () => _accessOpen = true);
     }
 
     /// <summary>Вариант переключателя вида. ProjectOnly — вид живёт внутри одного проекта (дерево, бэклог, роадмап).</summary>
@@ -511,6 +603,7 @@
 
     private void SelectView(ViewOption option)
     {
+        _filtersOpen = false;
         if (option.ProjectOnly)
             SetProjectView(option.View);
         else
@@ -606,6 +699,7 @@
     private string _search = "";
     private CancellationTokenSource? _searchCts;
     private string? _loadedKey;
+    private string LoadKey => $"{BoardId}|{StatusId}|{Type}|{Who}|{_search.Trim()}|{EffectiveFql}|{CurrentView}";
     private bool _createOpen;
     private Guid? _createBoardId;
     private TaskResponse? _deleting;
@@ -734,7 +828,7 @@
             await Filters.EnsureLoadedAsync();
 
         // Фильтры считает сервер, поэтому любое их изменение — это новый запрос списка.
-        var key = $"{BoardId}|{StatusId}|{Type}|{Who}|{_search.Trim()}|{EffectiveFql}|{CurrentView}";
+        var key = LoadKey;
         if (_loadedKey != key)
         {
             _loadedKey = key;
@@ -1047,6 +1141,7 @@
 
     private void SelectBoard(Guid? id)
     {
+        _filtersOpen = false;
         // Фильтр по статусу принадлежит проекту, а по типу — сводному режиму: при смене проекта оба сбрасываем.
         Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
@@ -1154,6 +1249,11 @@
     private void ResetFilters()
     {
         _search = "";
+        ResetPanelFilters();
+    }
+
+    private void ResetPanelFilters()
+    {
         Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
             ["status"] = null,
@@ -1162,13 +1262,13 @@
         }), replace: true);
     }
 
-    // Поиск ушёл на сервер: без паузы каждая буква — отдельный запрос.
+    // У обработчика отключён автоматический рендер страницы. Иначе канбан, дерево
+    // и календарь получают новый Query и запускают запрос до истечения задержки.
     private async Task OnSearchChanged(string value)
     {
         _search = value;
         _searchCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _searchCts = cts;
+        using var cts = _searchCts = new CancellationTokenSource();
 
         try
         {
@@ -1178,8 +1278,16 @@
         {
             return;
         }
+        finally
+        {
+            if (_searchCts == cts)
+                _searchCts = null;
+        }
 
-        _loadedKey = $"{BoardId}|{StatusId}|{Type}|{Who}|{_search.Trim()}";
+        if (_loadedKey == LoadKey)
+            return;
+
+        _loadedKey = LoadKey;
         await Load();
         StateHasChanged();
     }

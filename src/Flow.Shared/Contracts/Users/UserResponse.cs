@@ -17,4 +17,9 @@ public sealed record UserResponse(
     DateTime CreatedAt,
     UserRole Role,
     UserStatus Status,
-    DateTime? StatusChangedAt);
+    DateTime? StatusChangedAt)
+{
+    /// <summary>Только при создании с включённой почтой. true означает, что SMTP принял приглашение.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? InvitationSent { get; init; }
+}

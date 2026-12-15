@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Flow.Auth.Data;
 using Flow.Auth.Security;
 using Microsoft.AspNetCore.Authorization;
@@ -12,14 +13,13 @@ namespace Flow.Auth.Pages.Account;
 /// Обязательная смена пароля: сюда ведут /account/login и /connect/authorize, пока стоит
 /// <see cref="ApplicationUser.MustChangePassword"/>. Требует cookie входа (иначе — на /account/login).
 /// После смены — обратно на ReturnUrl (обычно /connect/authorize), и клиент получает токен.
-/// Вместо смены можно «Оставить как есть» (<see cref="OnPostKeepAsync"/>): сначала предупреждение, что риск на человеке,
-/// и только второе, явное подтверждение снимает флаг и запоминает согласие в <see cref="ApplicationUser.PasswordRiskAcceptedAt"/>.
+/// Для приглашённых пользователей разрешена отсрочка до следующего входа.
 /// </summary>
 [Authorize(Policy = AuthConstants.CookiePolicy)]
 public sealed class ChangePasswordModel(
     SignInManager<ApplicationUser> signIn,
     UserManager<ApplicationUser> users,
-    ILogger<ChangePasswordModel> logger) : PageModel
+    PasswordChangePolicy passwordPolicy) : PageModel
 {
     [BindProperty]
     public InputModel Input { get; set; } = new();
@@ -31,8 +31,7 @@ public sealed class ChangePasswordModel(
 
     public bool Forced { get; private set; }
 
-    /// <summary>Нажато «Оставить как есть» — поверх формы показывается предупреждение с подтверждением.</summary>
-    public bool ConfirmKeep { get; private set; }
+    public bool CanDefer { get; private set; }
 
     public sealed class InputModel
     {
@@ -55,7 +54,7 @@ public sealed class ChangePasswordModel(
         if (user is null)
             return Challenge();
 
-        Forced = user.MustChangePassword;
+        SetPolicy(user);
         return Page();
     }
 
@@ -65,7 +64,7 @@ public sealed class ChangePasswordModel(
         if (user is null)
             return Challenge();
 
-        Forced = user.MustChangePassword;
+        SetPolicy(user);
 
         if (!ModelState.IsValid)
         {
@@ -94,43 +93,35 @@ public sealed class ChangePasswordModel(
 
         user.MustChangePassword = false;
         user.PasswordRiskAcceptedAt = null;
-        await users.UpdateAsync(user);
+        var saved = await users.UpdateAsync(user);
+        if (!saved.Succeeded)
+        {
+            Error = "Не удалось обновить учётную запись. Войдите заново с новым паролем.";
+            return Page();
+        }
         await signIn.RefreshSignInAsync(user);
 
         return LocalRedirect(SafeReturnUrl);
     }
 
-    /// <summary>
-    /// «Оставить как есть». Без <paramref name="confirm"/> — только показать предупреждение (флаг не трогаем:
-    /// случайный клик не должен снимать защиту). С подтверждением — снять флаг, записать время согласия и продолжить вход.
-    /// Поля формы здесь не нужны, поэтому ModelState (Required у Input) не проверяется. Текущий пароль заново не спрашиваем:
-    /// человек только что ввёл его на странице входа, а cookie уже выдана.
-    /// </summary>
-    public async Task<IActionResult> OnPostKeepAsync(bool confirm)
+    public async Task<IActionResult> OnPostSkipAsync()
     {
         var user = await users.GetUserAsync(User);
         if (user is null)
             return Challenge();
 
-        // Своей волей зашёл сменить пароль — оставлять нечего, просто уходим.
-        if (!user.MustChangePassword)
-            return LocalRedirect(SafeReturnUrl);
+        if (!passwordPolicy.CanDefer(user))
+            return StatusCode(StatusCodes.Status403Forbidden);
 
-        Forced = true;
-        if (!confirm)
-        {
-            ModelState.Clear();
-            ConfirmKeep = true;
-            return Page();
-        }
-
-        user.MustChangePassword = false;
-        user.PasswordRiskAcceptedAt = DateTimeOffset.UtcNow;
-        await users.UpdateAsync(user);
-        await signIn.RefreshSignInAsync(user);
-
-        logger.LogWarning("User {Username} ({Id}) kept the password assigned to them and accepted the risk", user.UserName, user.Id);
+        await signIn.SignInWithClaimsAsync(user, isPersistent: false,
+            [new Claim(AuthConstants.PasswordChangeDeferred, "1")]);
         return LocalRedirect(SafeReturnUrl);
+    }
+
+    private void SetPolicy(ApplicationUser user)
+    {
+        Forced = passwordPolicy.RequiresChange(user, User);
+        CanDefer = Forced && passwordPolicy.CanDefer(user);
     }
 
     private string SafeReturnUrl => string.IsNullOrEmpty(ReturnUrl) || !Url.IsLocalUrl(ReturnUrl) ? "/" : ReturnUrl;

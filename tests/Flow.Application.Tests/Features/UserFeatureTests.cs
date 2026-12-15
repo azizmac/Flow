@@ -10,6 +10,7 @@ using Flow.Application.Features.Users.Queries.UserGetByUsernameQuery;
 using Flow.Application.Features.Users.Queries.UserGetQuery;
 using Flow.Application.Features.Users.Queries.UserListQuery;
 using Flow.Application.Features.Users.Queries.UserSearchQuery;
+using Flow.Auth.Contracts;
 using Flow.Shared.Contracts.Users;
 using MediatR;
 using Xunit;
@@ -37,6 +38,23 @@ public class UserFeatureTests
         Assert.Equal("ilya@example.com", result.Response.Email);
         Assert.Equal("Илья Моторин", result.Response.FullName);
         Assert.True(result.Response.IsActive);
+        Assert.Null(result.Response.InvitationSent);
+    }
+
+    [Theory]
+    [InlineData(InvitationDelivery.Sent, true)]
+    [InlineData(InvitationDelivery.Failed, false)]
+    public async Task Invitation_Is_Only_For_Created_Profile_And_Delivery_Failure_Is_Not_A_Conflict(
+        InvitationDelivery delivery, bool sent)
+    {
+        var (mediator, _, _, _, accounts) = TestMediatorFactory.CreateWithAccounts();
+        accounts.InvitationResult = delivery;
+        var created = await CreateUserAsync(mediator);
+        Assert.Equal(sent, created.InvitationSent);
+        var duplicate = await mediator.Send(new UserCreateCommand(TestMediatorFactory.OwnerId, created.Username,
+            created.Email, "Илья", "Моторин", "correct horse battery"));
+        Assert.True(duplicate.IsConflict);
+        Assert.Equal(created.Id, Assert.Single(accounts.Invitations));
     }
 
     [Fact]

@@ -40,8 +40,7 @@ public static partial class ChangePasswordPage
         return await client.PostAsync(url, new FormUrlEncodedContent(form));
     }
 
-    /// <summary>«Оставить пароль как есть»: без confirm — только предупреждение, с confirm — согласие с риском.</summary>
-    public static async Task<HttpResponseMessage> KeepAsync(HttpClient client, bool confirm, string? returnUrl = null)
+    public static async Task<HttpResponseMessage> PostActionAsync(HttpClient client, string handler, string? returnUrl = null)
     {
         var url = Path + (returnUrl is null ? string.Empty : "?ReturnUrl=" + Uri.EscapeDataString(returnUrl));
 
@@ -52,12 +51,13 @@ public static partial class ChangePasswordPage
 
         var form = new Dictionary<string, string>
         {
-            ["confirm"] = confirm ? "true" : "false",
             ["__RequestVerificationToken"] = token
         };
+        if (handler == "Keep")
+            form["confirm"] = "true";
         if (returnUrl is not null)
             form["ReturnUrl"] = returnUrl;
 
-        return await client.PostAsync(Path + "?handler=Keep", new FormUrlEncodedContent(form));
+        return await client.PostAsync(Path + "?handler=" + handler, new FormUrlEncodedContent(form));
     }
 }

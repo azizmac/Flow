@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using Flow.Shared.Contracts.About;
+using Flow.Shared.Contracts.Agents;
 using Flow.Shared.Contracts.Attachments;
 using Flow.Shared.Contracts.Boards;
 using Flow.Shared.Contracts.Search;
@@ -50,9 +51,10 @@ public interface IFlowApi
     Task<ApiResult<BoardResponse>> CreateBoard(CreateBoardRequest request, CancellationToken ct = default);
     // Локальные копии репозиториев и проверка агента.
     Task<ApiResult<bool>> SynchronizeGitRepository(Guid boardId, Guid repositoryId, CancellationToken ct = default);
-    Task<ApiResult<Flow.Shared.Contracts.Agents.AgentTestResponse>> AskAgent(Flow.Shared.Contracts.Agents.AgentTestRequest request, CancellationToken ct = default);
-    Task<ApiResult<Flow.Shared.Contracts.Agents.TaskRequirementsResponse>> ReviewTaskRequirements(
-        Flow.Shared.Contracts.Agents.TaskRequirementsRequest request, CancellationToken ct = default);
+    Task<ApiResult<AgentSettingsResponse>> GetAgentSettings(Guid boardId, CancellationToken ct = default);
+    Task<ApiResult<AgentSettingsResponse>> UpdateAgentSettings(Guid boardId, UpdateAgentSettingsRequest request, CancellationToken ct = default);
+    Task<ApiResult<AgentTestResponse>> AskAgent(AgentTestRequest request, CancellationToken ct = default);
+    Task<ApiResult<TaskRequirementsResponse>> ReviewTaskRequirements(TaskRequirementsRequest request, CancellationToken ct = default);
 
 
     // Шаблоны задач (этап 3G)

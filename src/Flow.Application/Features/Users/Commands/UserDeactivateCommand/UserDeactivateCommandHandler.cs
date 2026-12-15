@@ -16,6 +16,17 @@ internal sealed class UserDeactivateCommandHandler(IUserRepository users, ISearc
 {
     public async Task<UserUpdateResult> Handle(UserDeactivateCommand request, CancellationToken cancellationToken)
     {
+        var result = UserUpdateResult.NotFound();
+        await unitOfWork.InTransactionAsync(async () =>
+        {
+            await users.LockRoleChangesAsync(cancellationToken);
+            result = await DeactivateAsync(request, cancellationToken);
+        }, cancellationToken);
+        return result;
+    }
+
+    private async Task<UserUpdateResult> DeactivateAsync(UserDeactivateCommand request, CancellationToken cancellationToken)
+    {
         var actor = await actors.ResolveAsync(request.ActorId, cancellationToken);
 
         var user = actor.Id == request.UserId ? actor : await users.GetByIdAsync(request.UserId, cancellationToken);

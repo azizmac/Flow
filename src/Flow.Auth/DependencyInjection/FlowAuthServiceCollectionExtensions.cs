@@ -26,6 +26,15 @@ public static class FlowAuthServiceCollectionExtensions
         var auth = authSection.Get<AuthOptions>() ?? new AuthOptions();
         services.Configure<AuthOptions>(authSection);
         services.Configure<BootstrapOptions>(configuration.GetSection(BootstrapOptions.SectionName));
+        services.AddSingleton<PasswordChangePolicy>();
+        services.AddOptions<SmtpOptions>()
+            .Bind(configuration.GetSection(SmtpOptions.SectionName))
+            .Validate(options => options.IsValid(auth.Issuer, environment.IsDevelopment()),
+                "Check Smtp:Host, Port, From, Username/Password and HTTPS Auth:Issuer.")
+            .ValidateOnStart();
+        services.AddMemoryCache();
+        services.AddScoped<EmailInvitations>();
+        services.AddSingleton<IInvitationMailer, SmtpInvitationMailer>();
 
         // ---- БД: Identity + OpenIddict в схеме auth общей базы flow ----
         var connectionString = configuration.GetConnectionString("Postgres")
@@ -59,7 +68,8 @@ public static class FlowAuthServiceCollectionExtensions
             })
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<AuthDbContext>()
-            .AddSignInManager();
+            .AddSignInManager()
+            .AddDefaultTokenProviders();
 
         // После AddIdentityCore — иначе Identity вернёт свой PBKDF2-хешер.
         services.AddScoped<IPasswordHasher<ApplicationUser>, BCryptPasswordHasher>();

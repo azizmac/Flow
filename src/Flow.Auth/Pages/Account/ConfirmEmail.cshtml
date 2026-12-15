@@ -1,0 +1,49 @@
+@page "/account/confirm-email"
+@model Flow.Auth.Pages.Account.ConfirmEmailModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Подтверждение почты | Flow</title>
+    <link rel="stylesheet" href="~/_content/Flow.Auth/css/tokens.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/_content/Flow.Auth/css/auth.css" asp-append-version="true" />
+    <link rel="icon" type="image/svg+xml" href="~/_content/Flow.Auth/brand/favicon.svg" />
+</head>
+<body>
+    <main class="login">
+        <partial name="_AuthWaves" />
+        <div class="login-card">
+            @if (Model.Confirmed is null && Model.UserId != Guid.Empty)
+            {
+                <h1 class="login-title">Вас пригласили в Flow</h1>
+                <form method="post" class="login-form" asp-page="/Account/ConfirmEmail">
+                    <input type="hidden" name="userId" value="@Model.UserId" />
+                    <input type="hidden" name="code" id="code" />
+                    <button type="submit" class="ds-btn full">Подтвердить почту</button>
+                </form>
+                <noscript>Включите JavaScript и откройте ссылку из письма ещё раз.</noscript>
+                <script>
+                    document.getElementById('code').value = location.hash.slice(1);
+                    history.replaceState(null, '', location.pathname);
+                </script>
+            }
+            else
+            {
+                <h1 class="login-title">@(Model.Confirmed == true ? "Почта подтверждена" : "Ссылка недействительна")</h1>
+                <div class="login-form">
+                    @if (Model.Confirmed != true)
+                    {
+                        <p class="login-hint">Попробуйте войти. Если почта ещё не подтверждена, вы получите новую ссылку.</p>
+                    }
+                    <a class="ds-btn full" href="~/account/login">Перейти ко входу</a>
+                </div>
+            }
+        </div>
+    </main>
+</body>
+</html>

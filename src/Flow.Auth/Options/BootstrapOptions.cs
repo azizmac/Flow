@@ -16,6 +16,5 @@ public sealed class BootstrapOptions
 
     public string Email { get; set; } = "admin@flow.com";
 
-    /// <summary>Может быть короче политики пароля (например, "admin"): сидер пишет хеш напрямую, минуя валидаторы.</summary>
-    public string Password { get; set; } = "admin";
+    public string Password { get; set; } = string.Empty;
 }

@@ -413,7 +413,23 @@ internal sealed class GitProjectHandlers(
     public async Task<IReadOnlyList<GitBoardRepositoryResponse>?> Handle(GitBoardRepositoriesQuery request, CancellationToken cancellationToken)
     {
         var actor = await actors.ResolveAsync(request.ActorId, cancellationToken);
-        permissions.EnsureCanManageGit(await projectAccess.GetAsync(actor, request.BoardId, cancellationToken));
+        var access = await projectAccess.GetAsync(actor, request.BoardId, cancellationToken);
+        if (access.CanView && access.Has(ProjectPermission.RunAgent) && !access.Has(ProjectPermission.ManageGit))
+        {
+            // Доступ к анализу не даёт доступ к общему каталогу, настройкам автоматизации и журналам ошибок.
+            var available = new List<GitBoardRepositoryResponse>();
+            foreach (var binding in await repositoryBoards.GetAsync(request.BoardId, null, cancellationToken))
+            {
+                var repo = await catalog.GetByIdAsync(binding.RepositoryId, cancellationToken);
+                if (repo is not { IsActive: true }) continue;
+                var host = await connections.GetByIdAsync(repo.ConnectionId, cancellationToken);
+                if (host is null) continue;
+                available.Add(new(repo.Id, host.Provider.ToShared(), repo.FullName, repo.WebUrl, true,
+                    DefaultBranch: repo.DefaultBranch, SyncState: repo.SyncState.ToString(), LastSyncedCommit: repo.LastSyncedCommit));
+            }
+            return available;
+        }
+        permissions.EnsureCanManageGit(access);
         return await ListAsync(request.BoardId, cancellationToken);
     }
 

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Flow.Auth.Contracts;
 using Flow.Auth.Data;
 using Flow.Auth.Security;
 using Microsoft.AspNetCore.Authorization;
@@ -14,7 +15,8 @@ namespace Flow.Auth.Pages.Account;
 /// Что именно неверно — логин или пароль — не сообщаем.
 /// </summary>
 [AllowAnonymous]
-public sealed class LoginModel(SignInManager<ApplicationUser> signIn, UserManager<ApplicationUser> users) : PageModel
+public sealed class LoginModel(SignInManager<ApplicationUser> signIn, UserManager<ApplicationUser> users,
+    EmailInvitations invitations) : PageModel
 {
     private const string InvalidCredentials = "Неверный логин или пароль.";
 
@@ -72,6 +74,19 @@ public sealed class LoginModel(SignInManager<ApplicationUser> signIn, UserManage
         if (!result.Succeeded)
         {
             Error = InvalidCredentials;
+            return Page();
+        }
+
+        if (user.RequiresEmailConfirmation && !user.EmailConfirmed)
+        {
+            var delivery = await invitations.SendAsync(user.Id, HttpContext.RequestAborted);
+            Error = delivery switch
+            {
+                InvitationDelivery.Sent => "Сначала подтвердите почту. Мы отправили новую ссылку.",
+                InvitationDelivery.Disabled => "Подтвердите почту по ссылке из приглашения. Отправка новых писем отключена. Если ссылки нет, обратитесь к администратору.",
+                InvitationDelivery.Cooldown => "Подтвердите почту по ссылке из письма. Если письма нет, повторите вход через минуту.",
+                _ => "Не удалось отправить ссылку для подтверждения почты. Повторите вход через минуту или обратитесь к администратору."
+            };
             return Page();
         }
 

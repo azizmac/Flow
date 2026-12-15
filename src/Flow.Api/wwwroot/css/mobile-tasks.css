@@ -1,0 +1,251 @@
+/* У десктопа и телефона общие фильтры, таблица и серверная пагинация. */
+.tasks-body .tasks-mobile { display: none; }
+.tasks-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tasks-topbar :is(.mud-menu, .mud-menu-activator):has(.board-sel) { min-width: 0; max-width: 100%; }
+@media (min-width: 1081px) {
+    .tasks-topbar { height: auto; min-height: 72px; padding-block: 12px; flex-wrap: wrap; }
+    .tasks-topbar .topbar-left { flex: 1 1 300px; }
+    .tasks-topbar .topbar-right { max-width: 100%; flex-wrap: wrap; }
+}
+
+@media (max-width: 820px) {
+    .tasks-topbar, .tasks-body {
+        --tasks-muted: #a6c1b6;
+        --tasks-secondary: #c3d6cf;
+        --tasks-line: rgba(222, 246, 233, .12);
+        background: #102e26;
+    }
+
+    /* Селектор и создание в первом ряду, поиск целиком во втором. */
+    .topbar.tasks-topbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 12px 8px;
+        padding: 12px 16px 8px;
+        height: auto;
+        border: 0;
+    }
+    .tasks-topbar .topbar-right { display: contents; }
+    .tasks-topbar .topbar-back,
+    .tasks-topbar .project-tool,
+    .tasks-topbar .tasks-desktop,
+    .tasks-body .tasks-desktop,
+    .tasks-toolbar .filter-row-end,
+    .tasks-filters .seg[aria-label="Вид"] { display: none; }
+    .tasks-topbar .board-sel { margin: 0; padding: 0; gap: 6px; min-height: 40px; }
+    .tasks-topbar .board-sel .key-chip { display: none; }
+    .tasks-topbar .board-sel h2 {
+        font: var(--fw-semibold) 20px/24px var(--font-display);
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .tasks-topbar .title-input { width: 100%; min-width: 0; }
+    .tasks-topbar .ds-btn.tasks-create {
+        grid-area: 1 / 2;
+        height: 40px;
+        padding: 0 12px;
+        font-size: 13px;
+        font-weight: var(--fw-semibold);
+        border-radius: var(--r-md);
+    }
+    .tasks-create .mud-button-label { gap: 6px; }
+    .tasks-topbar :is(.search, .fql-bar) {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        width: 100%;
+        min-width: 0;
+    }
+    .tasks-topbar .search, .tasks-topbar .fql-line {
+        height: 40px;
+        padding-inline: 12px 6px;
+        color: var(--tasks-muted);
+        background: rgba(237, 255, 247, .04);
+    }
+    .tasks-topbar :is(.search input, .fql-input) { font-size: 16px; }
+    .tasks-topbar .search .search-mode { margin: 0; min-height: 28px; }
+    .tasks-topbar .search input::placeholder { font-size: 14px; color: var(--tasks-muted); }
+    .tasks-topbar .fql-line { position: relative; gap: 6px; }
+    .tasks-topbar .fql-input-wrap { position: static; }
+    .tasks-topbar .fql-suggest { width: 100%; min-width: 0; max-height: 40dvh; }
+    .tasks-topbar .fql-label { white-space: normal; overflow-wrap: anywhere; }
+    .tasks-body .fql-error { margin: 0; overflow-wrap: anywhere; }
+
+    /* В списке одна прокрутка до последней задачи и пейджера. Виды с собственной
+       прокруткой (доска, календарь и т. д.) сохраняют её внутри своей области. */
+    .content.tasks-body { padding: 0 16px 12px; gap: 8px; scrollbar-gutter: auto; }
+    .content.tasks-body:has(> .tasks-grid) { overflow-y: auto; gap: 0; }
+    .tasks-body .tasks-mobile { display: flex; }
+    .tasks-toolbar.filter-row { flex: none; gap: 8px; align-items: stretch; }
+    .tasks-controls { width: 100%; gap: 6px; flex-wrap: wrap; }
+    .tasks-control {
+        min-height: 40px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 0 10px;
+        border-radius: var(--r-md);
+        background: #163a30;
+        color: #f8fbf9;
+        border: 1px solid var(--tasks-line);
+        font: var(--fw-medium) 13px/18px var(--font-text);
+        cursor: pointer;
+    }
+    .tasks-control .ds-icon { color: var(--tasks-muted); }
+    .tasks-control:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .tasks-control[aria-expanded=true], .tasks-control.applied {
+        color: var(--accent);
+        border-color: var(--accent);
+    }
+    .tasks-controls > .mud-menu:last-child { margin-left: auto; }
+    .tasks-controls > .mud-menu:last-child .tasks-control {
+        border-color: transparent;
+        background: transparent;
+        padding-inline: 4px;
+    }
+    .mud-popover.task-options { width: min(264px, 100vw - 32px); }
+    .task-options .pop-item { min-height: 44px; flex-shrink: 0; }
+    .tasks-project-info { color: #a6c1b6; padding: 8px 10px; font-size: 13px; }
+    .tasks-body .tasks-results {
+        justify-content: space-between;
+        align-items: center;
+        flex: none;
+        min-height: 40px;
+        font-size: 13px;
+        color: var(--tasks-muted);
+    }
+    .tasks-results .tasks-control {
+        color: var(--tasks-secondary);
+        background: transparent;
+        padding: 0;
+        border: 0;
+    }
+    .tasks-results .tasks-control span[aria-hidden] { font-size: 16px; }
+
+    /* В раскрытом отборе статусы идут вниз. Длинные списки остаются доступны. */
+    .tasks-filters:not(.open) { display: none; }
+    .tasks-filters.open {
+        width: 100%;
+        min-width: 0;
+        max-height: 40dvh;
+        overflow-y: auto;
+        gap: 8px;
+        padding: 4px 0 12px;
+        border-bottom: 1px solid var(--tasks-line);
+    }
+    .tasks-filters :is(.seg-btn, .status-sel, .icon-lnk) { min-height: 38px; font-size: 13px; }
+    .tasks-filters .seg { padding: 0; flex-direction: column; min-width: 0; max-width: 100%; }
+    .tasks-filters :is(.mud-menu, .mud-menu-activator) { min-width: 0; max-width: 100%; }
+    .tasks-filters .seg-btn { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+    .tasks-filters .seg-cur { min-height: 36px; }
+    .tasks-filters .seg-collapse.open { width: 100%; }
+    .tasks-filters .seg-collapse.open .seg-cur { transform: none; }
+    .tasks-filters .seg-opts { display: none; }
+    .tasks-filters .seg-collapse.open .seg-opts { display: block; }
+    .tasks-filters .seg-opts-in { flex-direction: column; }
+    .tasks-filters .seg-opts-in > :first-child { margin-left: 0; }
+    .tasks-filters .seg-caret { margin-left: auto; transform: none; }
+    .tasks-filters .seg-collapse.open .seg-caret { transform: rotate(180deg); }
+
+    /* MudDataGrid остаётся единственным источником строк и клавиатурных якорей.
+       У каждой задачи свой код, полное название и ряд быстрых действий. */
+    .tasks-grid.flow-grid.panel {
+        flex: none;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+    }
+    .tasks-grid .mud-table-container { flex: none; }
+    .tasks-grid .mud-table-root, .tasks-grid .mud-table-root .mud-table-body { display: block; }
+    .tasks-grid .mud-table-root .mud-table-head,
+    .tasks-grid .mud-table-root colgroup { display: none; }
+    .tasks-grid .mud-table-cell::before { content: none; }
+    .tasks-grid .mud-table-root .mud-table-body { border-top: 1px solid var(--tasks-line); }
+    .tasks-grid .mud-table-body .task-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+        grid-template-areas: "code code menu" "title title title" "status who who";
+        align-items: center;
+        column-gap: 8px;
+        padding: 4px 0 8px;
+        border-bottom: 1px solid var(--tasks-line);
+    }
+    .tasks-grid .mud-table-body tr.task-row > td.mud-table-cell {
+        display: block;
+        padding: 0;
+        border: 0;
+        min-width: 0;
+        width: auto;
+        letter-spacing: normal;
+    }
+    .tasks-grid .mud-table-body tr.task-row > td.task-date { display: none; }
+    .tasks-grid tr.task-row > td.code { grid-area: code; }
+    .tasks-grid .row-key {
+        display: inline-block;
+        color: var(--tasks-muted);
+        font: var(--fw-medium) 13px/32px var(--font-mono);
+    }
+    .tasks-grid .task-cell-menu { grid-area: menu; justify-self: end; }
+    .tasks-grid .task-cell-menu .ds-iconbtn {
+        min-width: 36px;
+        min-height: 36px;
+        color: var(--tasks-secondary);
+    }
+    .tasks-grid .task-cell-menu .ds-icon { transform: rotate(90deg); }
+    .tasks-grid .task-cell-title { grid-area: title; }
+    .tasks-grid .task-title {
+        font-size: 16px;
+        line-height: 22px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .tasks-grid .task-title input { font-size: 16px; }
+    .tasks-grid.flow-grid .mud-table-body tr.task-row.done .task-title { color: var(--tasks-muted); }
+    .tasks-grid .task-desc { color: var(--tasks-muted); font-size: 13px; }
+    .tasks-grid .task-cell-who { grid-area: who; justify-self: end; }
+    .tasks-grid .task-cell-status { grid-area: status; }
+    .tasks-grid :is(.mud-menu, .mud-menu-activator) { min-width: 0; max-width: 100%; }
+    .tasks-grid :is(.assignee-sel, .status-sel, .status-pill) {
+        min-height: 36px;
+        max-width: 100%;
+        gap: 6px;
+        font: var(--fw-medium) 13px/18px var(--font-text);
+        color: var(--tasks-secondary);
+        white-space: normal;
+        overflow-wrap: anywhere;
+        margin-top: 4px;
+        padding-block: 4px;
+    }
+    .tasks-grid :is(.status-sel, .status-pill) { background: transparent; padding-inline: 0; border: 0; }
+    .tasks-grid .assignee-sel .lbl { display: block; text-align: left; }
+    .tasks-grid .assignee-sel.none .lbl { color: var(--tasks-muted); }
+    .tasks-grid .mud-table-pagination .mud-table-pagination-toolbar {
+        padding: 6px 0;
+        gap: 0 6px;
+        justify-content: flex-start;
+    }
+    .tasks-grid .mud-table-pagination-spacer,
+    .tasks-grid .mud-table-pagination-actions:not(:has(button:enabled)) { display: none; }
+    .tasks-grid .mud-table-pagination-caption { padding: 0; font-size: 13px; }
+    .tasks-grid .mud-table-pagination-select { margin-inline: 0; }
+    .tasks-grid .mud-table-pagination-caption:last-of-type { margin-left: auto; }
+}
+@media (max-width: 460px) {
+    .tasks-grid .mud-table-pagination-toolbar:has(.mud-table-pagination-actions button:enabled) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        justify-items: start;
+    }
+    .tasks-grid .mud-table-pagination-toolbar:has(.mud-table-pagination-actions button:enabled) .mud-table-pagination-caption {
+        margin: 0;
+    }
+}
+
+@media (max-width: 359px) {
+    .tasks-topbar .board-sel h2 { font-size: 18px; line-height: 22px; }
+    .tasks-topbar .ds-btn.tasks-create { padding-inline: 8px; }
+    .tasks-control { gap: 4px; padding-inline: 8px; }
+}

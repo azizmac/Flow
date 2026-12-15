@@ -8,32 +8,39 @@
 
 <PageTitle>@(HasQuery ? $"{_query} — поиск" : "Поиск") — Flow</PageTitle>
 
-<div class="topbar">
+<div class="topbar results-head">
     <div class="topbar-left"><h2>Поиск</h2></div>
+    <button type="button" class="results-toggle" aria-expanded="@(_filtersOpen ? "true" : "false")"
+            aria-controls="search-filters" @onclick="() => _filtersOpen = !_filtersOpen">
+        Фильтры
+        @if (FilterCount > 0) { <span>@FilterCount</span> }
+        <Icon Name="chevron-down" Size="16" />
+    </button>
     <div class="topbar-right">
         <SearchBox Value="@_query" ValueChanged="OnQueryChanged" Placeholder="Название, текст, имя…" />
     </div>
 </div>
 
-<div class="content">
-    <div class="filter-row">
-        <div class="seg" role="tablist">
+@* Кнопка фильтров в неподвижной шапке. При переключении показываем начало прокручиваемой выдачи. *@
+<div class="content results" @key="_filtersOpen">
+    <div id="search-filters" class="filter-row results-filters @(_filtersOpen ? "open" : "")">
+        <div class="seg" role="tablist" aria-label="Где искать">
             @foreach (var (type, label) in TypeTabs)
             {
-                <button type="button" class="seg-btn @(_type == type ? "on" : "")" role="tab" @onclick="() => SetType(type)">@label</button>
+                <button type="button" class="seg-btn @(_type == type ? "on" : "")" role="tab" aria-selected="@(_type == type ? "true" : "false")" @onclick="() => SetType(type)">@label</button>
             }
         </div>
 
         <div class="filter-row" style="gap:10px;">
             <BoardFilter Boards="_boards" Value="_boardId" ValueChanged="SetBoard" />
             <button type="button" class="seg-btn @(_archived ? "on" : "")" title="Показывать задачи в финальном статусе"
-                    @onclick="() => SetArchived(!_archived)">
+                    aria-pressed="@(_archived ? "true" : "false")" @onclick="() => SetArchived(!_archived)">
                 <Icon Name="history" Size="13" /> С закрытыми
             </button>
             @* Вторая ступень: переупорядочивает первую страницу моделью. Заметно дольше обычного поиска,
                поэтому включается руками и живёт только здесь — в подсказках при наборе её нет никогда. *@
             <button type="button" class="seg-btn @(_precise ? "on" : "")" title="Переупорядочить выдачу моделью: точнее верхушка, примерно на секунду дольше"
-                    @onclick="() => SetPrecise(!_precise)">
+                    aria-pressed="@(_precise ? "true" : "false")" @onclick="() => SetPrecise(!_precise)">
                 <Icon Name="check-circle" Size="13" /> Точнее
             </button>
         </div>
@@ -179,6 +186,7 @@
     private Guid? _boardId;
     private bool _archived;
     private bool _precise;
+    private bool _filtersOpen;
     private int _offset;
 
     private IReadOnlyList<BoardResponse> _boards = [];
@@ -189,6 +197,8 @@
     private CancellationTokenSource? _cts;
 
     private bool HasQuery => _query.Trim().Length >= MinQuery;
+
+    private int FilterCount => (_type.HasValue ? 1 : 0) + (_boardId.HasValue ? 1 : 0) + (_archived ? 1 : 0) + (_precise ? 1 : 0);
 
     private bool HasMore => _response is { } response && _offset + response.Items.Count < response.Total;
 

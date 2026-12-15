@@ -5,6 +5,9 @@ namespace Flow.Infrastructure.Tests;
 /// <summary>Заглушка Auth-модуля для интеграционных тестов Flow.Infrastructure: любая операция успешна.</summary>
 public sealed class AlwaysSucceedingAccountService : IAccountService
 {
+    public Task<InvitationDelivery> SendInvitationAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(InvitationDelivery.Disabled);
+
     public Task<AccountResult> CreateAsync(Guid id, string username, string email, string password, CancellationToken cancellationToken) =>
         Task.FromResult(AccountResult.Success());
 

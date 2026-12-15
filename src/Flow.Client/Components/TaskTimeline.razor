@@ -15,9 +15,9 @@
     <div class="timeline-head">
         <div class="section-title">Активность</div>
         <div class="seg" role="tablist">
-            <button type="button" class="seg-btn @(_filter == Filter.All ? "on" : "")" role="tab" @onclick="() => _filter = Filter.All">Все</button>
-            <button type="button" class="seg-btn @(_filter == Filter.Comments ? "on" : "")" role="tab" @onclick="() => _filter = Filter.Comments">Комментарии <span class="n">@_comments.Count</span></button>
-            <button type="button" class="seg-btn @(_filter == Filter.History ? "on" : "")" role="tab" @onclick="() => _filter = Filter.History">История</button>
+            <button type="button" class="seg-btn @(_filter == Filter.All ? "on" : "")" role="tab" aria-selected="@(_filter == Filter.All ? "true" : "false")" @onclick="() => _filter = Filter.All">Все</button>
+            <button type="button" class="seg-btn @(_filter == Filter.Comments ? "on" : "")" role="tab" aria-selected="@(_filter == Filter.Comments ? "true" : "false")" @onclick="() => _filter = Filter.Comments">Комментарии <span class="n">@_comments.Count</span></button>
+            <button type="button" class="seg-btn @(_filter == Filter.History ? "on" : "")" role="tab" aria-selected="@(_filter == Filter.History ? "true" : "false")" @onclick="() => _filter = Filter.History">История</button>
         </div>
     </div>
 
@@ -59,11 +59,11 @@
                                     <span class="tl-card-actions">
                                         @if (Permissions.CanEditComment(Me, ProjectAccess, c))
                                         {
-                                            <button type="button" class="md-tool" title="Редактировать" @onclick="() => StartEdit(c)"><Icon Name="edit" Size="14" /></button>
+                                            <button type="button" class="md-tool" title="Редактировать" @onclick="() => StartEdit(c)"><Icon Name="edit" Size="14" /><span class="task-mobile">Изменить</span></button>
                                         }
                                         @if (Permissions.CanDeleteComment(Me, ProjectAccess, c))
                                         {
-                                            <button type="button" class="md-tool danger" title="Удалить" @onclick="() => _deleting = c"><Icon Name="trash" Size="14" /></button>
+                                            <button type="button" class="md-tool danger" title="Удалить" @onclick="() => _deleting = c"><Icon Name="trash" Size="14" /><span class="task-mobile">Удалить</span></button>
                                         }
                                     </span>
                                 }

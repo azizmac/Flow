@@ -5,6 +5,8 @@ using Flow.Infrastructure.Recurrence;
 using Amazon.Runtime;
 using Amazon.S3;
 using Flow.Application.Abstractions;
+using Flow.Application.Features.Ai;
+using Flow.Infrastructure.Persistence.Repositories.Ai;
 using Flow.Application.Features.Attachments;
 using Flow.Infrastructure.Persistence;
 using Flow.Infrastructure.Persistence.Repositories;
@@ -46,6 +48,8 @@ public static class FlowInfrastructureServiceCollectionExtensions
             .UseNpgsql(dataSource, o => o.UseVector()));
 
         services.AddScoped<IBoardRepository, BoardRepository>();
+        services.AddScoped<IMemoryStore, AiStore>();
+        services.AddScoped<ISessionStore, AiStore>();
         services.AddScoped<ISprintRepository, SprintRepository>();
         services.AddScoped<IMilestoneRepository, MilestoneRepository>();
         services.AddScoped<IDashboardRepository, DashboardRepository>();
@@ -102,6 +106,7 @@ public static class FlowInfrastructureServiceCollectionExtensions
     {
         services.Configure<OpenCodeOptions>(configuration.GetSection(OpenCodeOptions.SectionName));
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<OpenCodeOptions>>().Value);
+        services.AddSingleton<IAgentModels>(provider => provider.GetRequiredService<OpenCodeOptions>());
 
         services.AddHttpClient(OpenCodeClient.HttpClientName, (provider, client) =>
         {

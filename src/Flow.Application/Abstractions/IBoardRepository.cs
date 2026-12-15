@@ -11,6 +11,8 @@ public interface IBoardRepository
     /// <summary>Доска вместе со статусами, отслеживаемая (для последующего изменения).</summary>
     Task<Board?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<AgentMode?> GetAgentModeAsync(Guid id, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<Board>> GetAllAsync(CancellationToken cancellationToken);
 
     /// <summary>Ключ уникален на уровне БД (IX_Boards_Key); ожидает уже нормализованный ключ (см. Board.Key).</summary>

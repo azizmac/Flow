@@ -9,7 +9,7 @@
 #
 # Адреса БД и S3 — переменные: POSTGRES_HOST и S3_ENDPOINT можно увести на внешние сервисы
 # и не поднимать docker-compose.data.yml вовсе.
-# Для агента всё равно нужны доступный OpenCode и общая копия репозитория; см. docs/OpenCode_setup.md.
+# Сервер OpenCode получает фрагменты кода от Flow.Api без доступа к тому. См. docs/OpenCode_setup.md.
 
 # Базовый пользователь (Owner) при первом запуске: Auth-модуль создаёт учётную запись, Flow.Api — профиль
 # с тем же Id. См. docs/TZ_modular_monolith.md. Пароль после первого входа нужно сменить.
@@ -18,7 +18,7 @@ x-bootstrap: &bootstrap
   Bootstrap__Id: ${BOOTSTRAP_ID:-11111111-1111-1111-1111-111111111111}
   Bootstrap__Username: ${BOOTSTRAP_USERNAME:-admin}
   Bootstrap__Email: ${BOOTSTRAP_EMAIL:-admin@flow.com}
-  Bootstrap__Password: ${BOOTSTRAP_PASSWORD:-admin}
+  Bootstrap__Password: ${BOOTSTRAP_PASSWORD:-}
   Bootstrap__FirstName: ${BOOTSTRAP_FIRST_NAME:-Admin}
   Bootstrap__LastName: ${BOOTSTRAP_LAST_NAME:-Flow}
 
@@ -41,6 +41,12 @@ services:
       # Внешний issuer токенов и OIDC discovery — адрес backend'а, который видит браузер.
       # Api валидирует токены локально через OpenIddict и внутренний URL для discovery/JWKS не использует.
       Auth__Issuer: ${AUTH_ISSUER:-http://localhost:8080}
+      Smtp__Enabled: ${SMTP_ENABLED:-false}
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__From: ${SMTP_FROM:-}
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
       # Клиент OIDC flow-client и CORS ниже нужны только для отката на старый образ Blazor WASM:
       # сам интерфейс теперь рендерится этим же хостом и ходит в Flow.Application напрямую, без
       # браузерного OIDC и без кросс-доменных запросов. Снять вместе с ClientSeeder, когда SSR
@@ -71,14 +77,18 @@ services:
       S3__UseSsl: ${S3_USE_SSL:-false}
       # Адрес сервиса в общей Docker-сети. localhost:4096 используется только из процесса на хосте.
       OpenCode__BaseUrl: ${OPENCODE_API_URL:-http://opencode:4096}
+      OpenCode__Enabled: ${OPENCODE_ENABLED:-true}
       OpenCode__Username: ${OPENCODE_SERVER_USERNAME:-opencode}
-      OpenCode__Password: ${OPENCODE_SERVER_PASSWORD:-flow-opencode-local}
+      OpenCode__Password: ${OPENCODE_SERVER_PASSWORD:-}
       OpenCode__ProviderId: ${OPENCODE_PROVIDER_ID:-lmstudio}
+      OpenCode__CustomLocalProvider: ${OPENCODE_CUSTOM_LOCAL_PROVIDER:-}
       OpenCode__ModelId: ${OPENCODE_MODEL_ID:-qwen3.6-35b-a3b}
+      OpenCode__SubscriptionProviderId: ${OPENCODE_SUBSCRIPTION_PROVIDER_ID:-}
+      OpenCode__SubscriptionModelId: ${OPENCODE_SUBSCRIPTION_MODEL_ID:-}
       OpenCode__TimeoutSeconds: ${OPENCODE_TIMEOUT_SECONDS:-1800}
-      # Один том под разными путями: api пишет checkout, OpenCode читает его как /workspaces:ro.
+      # Снимки доступны только Flow.Api. OpenCode работает в отдельном пустом каталоге.
       Repositories__WorkspaceRoot: /var/lib/flow/repositories
-      Repositories__AgentWorkspaceRoot: /workspaces
+      Repositories__AgentWorkspaceRoot: ${OPENCODE_WORKSPACE_ROOT:-/workspaces}
       # Поиск включён по умолчанию: без модели он деградирует в полнотекстовый (GET /search
       # отвечает degraded: true), а очередь индексации копится до её появления. SEARCH_ENABLED=false
       # отключает и эндпоинты, и воркер — поведение приложения становится в точности прежним.
@@ -113,12 +123,15 @@ services:
       - auth-certs:/certs
       - auth-keys:/keys
       - repository-workspaces:/var/lib/flow/repositories
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       # API_BIND=127.0.0.1 за реверс-прокси: снаружи Flow доступен только через него, а проба выкатки
       # на самом сервере продолжает ходить на порт напрямую.
       - "${API_BIND:-0.0.0.0}:${API_PORT:-8080}:8080"
     networks:
       - flow-network
+      - flow-opencode
 
   # TLS-терминатор (docker/caddy/Caddyfile). Профиль: локально и на установках без домена не поднимается;
   # в CI его включает PROXY_ENABLED=true. Порты 80 и 443 фиксированы — на них Let's Encrypt проверяет
@@ -143,6 +156,9 @@ services:
       - flow-network
 
 networks:
+  flow-opencode:
+    name: flow-opencode
+    external: true
   # Та же сеть, что у стека данных; создаётся docker/data/init-env.sh.
   flow-network:
     name: flow-network

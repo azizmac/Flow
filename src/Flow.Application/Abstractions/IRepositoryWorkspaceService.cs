@@ -6,7 +6,5 @@ public interface IRepositoryWorkspaceService
 {
     Task<string> SynchronizeAsync(GitRepository repository, CancellationToken cancellationToken);
 
-    string GetAgentDirectory(GitRepository repository);
-
-    Task<string> CreateAnalysisDirectoryAsync(IReadOnlyList<GitRepository> repositories, CancellationToken cancellationToken);
+    Task<string> ReadContextAsync(IReadOnlyList<GitRepository> repositories, string query, CancellationToken cancellationToken);
 }

@@ -33,7 +33,10 @@ public interface IUserRepository
     /// </summary>
     Task<IReadOnlyList<User>> GetByUsernamesAsync(IReadOnlyCollection<string> usernames, CancellationToken cancellationToken);
 
-    /// <summary>Сколько пользователей с ролью — для инварианта «последний Owner нельзя понизить/деактивировать».</summary>
+    /// <summary>Сериализует смену ролей до коммита, включая чтение прав участников операции.</summary>
+    Task LockRoleChangesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Число пользователей с ролью без деактивированных. Используется для проверки последнего Owner.</summary>
     Task<int> CountByRoleAsync(UserRole role, CancellationToken cancellationToken);
 
     void Add(User user);

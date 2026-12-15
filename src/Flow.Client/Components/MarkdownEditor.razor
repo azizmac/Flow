@@ -28,7 +28,7 @@
                 <span class="md-sep"></span>
                 @* Label, а не кнопка: диалог выбора файла открывает сам input, без похода в JS. *@
                 <label class="md-tool" for="@_attachInputId" title="Прикрепить файл (или перетащите в поле)">
-                    <Icon Name="add-file" Size="15" />
+                    <Icon Name="add-file" Size="15" /><span class="task-mobile">Прикрепить</span>
                 </label>
             }
         </div>
@@ -65,7 +65,7 @@
     }
 
     <div class="md-foot">
-        <span class="hint">Markdown · <span class="kbd">@@</span> упомянуть · <span class="kbd">Ctrl Enter</span> @SubmitHint</span>
+        <span class="hint">Markdown · <span class="kbd">@@</span> упомянуть<span class="md-shortcut"> · <span class="kbd">Ctrl Enter</span> @SubmitHint</span></span>
         @if (ShowActions)
         {
             <div class="md-actions">

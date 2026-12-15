@@ -1,0 +1,163 @@
+/* На доске прокручиваются колонки, на роадмапе — сама шкала. */
+.kb-toolbar { gap: 8px; min-width: 0; }
+.kb-toolbar .ds-segmented { max-width: 100%; }
+.kb-toolbar .ds-segmented .mud-tab { min-height: 34px; }
+.kb-modes { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.kb-modes .ds-segmented { min-width: max-content; }
+.kb-lanes .kb-window { min-height: 34px; }
+.kb-scroll { --lane-width: clamp(244px, 77vw, 310px); scroll-snap-type: x proximity; }
+.kb-head { scroll-snap-align: start; min-height: 42px; }
+.kb-col .kb-card { padding: 12px; }
+.kb-card .kb-card-title { font-size: 15px; line-height: 1.4; }
+.kb-card .kb-card-top .code { font-size: 12px; }
+.kb-add, .kb-more { min-height: 40px; font-size: 14px; }
+.kb-col .kb-new { font-size: 16px; }
+.tree-tools .hint { display: none; }
+.tree-tools .seg-btn { min-height: 36px; }
+@media (max-width: 820px) {
+    /* У списка одна прокрутка. В сложном представлении сохраняем собственную область. */
+    .tasks-body.no-scroll:not(:has(> .tasks-grid)) { overflow-y: auto; }
+    .tasks-body > :is(.kb-scroll, .tree-grid, .cal, .rm, .bl) { min-height: 220px; }
+    .tasks-body > .kb-scroll { min-width: 0; }
+    .tasks-body .kb-lanes { gap: 4px; justify-content: space-between; }
+    .kb-modes .mud-tab { padding-inline: 10px; }
+    .tree-grid .mud-table-root, .tree-grid .mud-table-body { display: block; }
+    .tree-grid .mud-table-head, .tree-grid colgroup, .tree-grid .mud-table-cell::before { display: none; }
+    .tree-grid.flow-grid .mud-table-body tr.task-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        padding: 12px;
+        gap: 8px;
+        border-bottom: 1px solid var(--border);
+    }
+    .tree-grid.flow-grid .mud-table-body tr.task-row > td.mud-table-cell {
+        display: block;
+        min-width: 0;
+        width: auto;
+        padding: 0;
+        border: 0;
+    }
+    .tree-grid .task-row > td:first-child { flex-basis: 100%; }
+    .tree-grid .task-row > td:nth-child(2):not(:has(.tree-progress)),
+    .tree-grid .task-row > td:nth-child(3):not(:has(*)) { display: none !important; }
+    .tree-grid .task-row > td:last-child { margin-left: auto; }
+    .tree-grid .tree-progress { gap: 6px; flex-wrap: wrap; }
+    .tree-grid .tree-progress .tree-bar { width: 48px; }
+    .tree-cell { flex-wrap: wrap; padding-left: calc(var(--depth) * 12px); gap: 6px; }
+    .tree-cell .tree-toggle-space { display: none; }
+    .tree-cell .tree-title, .bl-row .bl-row-title { flex: 1 0 100%; order: 1; white-space: normal; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+    .tree-cell .tree-toggle { min-width: 36px; min-height: 36px; }
+    .tree-cell .row-key { min-height: 28px; }
+    .tree-cell .code { font-size: 13px; }
+    .tree-grid .status-sel { min-height: 36px; }
+
+    .bl { flex-direction: column; gap: 8px; overflow-y: auto; }
+    .bl-epics.panel { flex: none; flex-direction: row; align-items: center; padding: 4px; gap: 6px; border: 0; }
+    .bl-epics:not(:has(.bl-epic .code)), .bl-epics .section-title, .bl-main .kb-toolbar .hint { display: none; }
+    .bl-epics .bl-epic { flex: none; max-width: 80%; min-height: 38px; }
+    .bl-main { min-height: 170px; gap: 8px; }
+    .bl-sections .bl-section { padding: 12px; }
+    .bl-head, .bl-title, .bl-actions, .bl-load { gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
+    .bl-title { flex: 1 1 160px; }
+    .bl-zone .bl-row { flex-wrap: wrap; gap: 6px; padding: 12px 0; }
+    .bl-who { margin-left: auto; }
+    .bl-row .status-pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+    .rm .kb-toolbar { gap: 4px 12px; }
+    .rm .kb-toolbar .icon-lnk { min-height: 34px; }
+    .rm .rm-body { flex-direction: column; overflow-y: auto; }
+    .rm-body .rm-main { min-height: 160px; }
+    .rm-body .rm-left { width: min(44vw, 240px); }
+    .rm-body .rm-name { gap: 3px; padding-right: 4px; }
+    .rm-name .rm-toggle-space { display: none; }
+    .rm-name .rm-toggle { height: 30px; width: 24px; }
+    .rm-title .code { display: block; }
+    .rm-name .rm-title { display: block; font-size: 12px; line-height: 14px; }
+    .rm-body .rm-undated { flex: 0 1 auto; max-height: 45%; min-height: 100px; }
+    .rm-undated-item { min-height: 40px; align-items: center; overflow-wrap: anywhere; }
+    .rm-undated .hint { display: none; }
+    .rm-undated .rm-undated-item.editable { touch-action: pan-y; cursor: pointer; }
+    .rm-undated-item.editable .code {
+        display: inline-flex; gap: 5px; align-items: center; min-height: 36px;
+        touch-action: none; cursor: grab;
+    }
+    .rm-undated-item.editable .code::before {
+        content: ""; width: 8px; height: 13px;
+        background: radial-gradient(circle, currentColor 1px, transparent 1.4px) 0 0 / 4px 4px;
+    }
+
+    .cal { gap: 6px; }
+    .cal-toolbar { justify-content: space-between; gap: 4px; }
+    .cal-toolbar .ds-iconbtn { min-height: 38px; min-width: 38px; }
+    .cal-title { text-align: center; flex: 1 0 100%; padding-block: 4px; }
+    .cal-grid { gap: 4px; }
+    .cal-wd { text-align: center; padding: 0; }
+    .cal-date { font-size: 14px; }
+    .cal-agenda { display: flex; grid-column: 1 / -1; align-items: center; justify-content: center; gap: 8px; min-height: 36px; font-size: 14px; }
+    .cal-agenda input { width: 18px; height: 18px; accent-color: var(--accent); }
+    .cal-day-menu .mud-menu, .cal-day-menu .mud-menu-activator { display: block; width: 100%; }
+    .cal-day-menu .tasks-control {
+        display: flex; flex-direction: column; gap: 1px; min-height: 46px; width: 100%; padding: 0;
+        font-size: 14px; font-weight: var(--fw-semibold); border: none; background: var(--accent-soft);
+    }
+    .cal-day-menu .cal-count { color: var(--accent); font-size: 12px; line-height: 14px; }
+    .flow-pop .cal-option.pop-item .mud-menu-item-text {
+        flex-direction: column; align-items: flex-start; gap: 4px; padding-block: 4px;
+    }
+    .cal-option .code { color: var(--accent); display: block; flex: none; }
+    .cal-option span { white-space: normal; overflow-wrap: anywhere; }
+    /* Табличный месяц и повестка используют те же зоны перетаскивания и обработчики дат. */
+    .cal:not(:has(.cal-agenda input:checked)) .cal-days:not(.week) {
+        & .cal-day { padding: 0; min-height: 48px; align-items: center; justify-content: center; }
+        & :is(.cal-zone, .cal-more), & .cal-day:has(.cal-day-menu) > .cal-date { display: none; }
+        & .cal-date { padding-bottom: 14px; }
+        & .cal-day-menu { display: block; width: 100%; }
+    }
+    .cal:has(.cal-agenda input:checked, .cal-days.week) {
+        & .cal-grid:not(.cal-days) { display: none; }
+        & .cal-grid.cal-days { display: flex; flex-direction: column; }
+        & .cal-days .cal-day { flex: none; min-height: 48px; flex-direction: row; align-items: flex-start; }
+        & .cal-date { min-width: 32px; text-align: center; }
+        & .cal-weekday { display: block; font-size: 12px; }
+        & .cal-chip { flex-direction: column; align-items: start; padding: 8px; }
+        & .cal-chip-title { white-space: normal; overflow-wrap: anywhere; }
+        & .cal-zone { min-width: 0; min-height: 34px; }
+    }
+}
+@media (max-width: 500px) {
+    .rm .kb-toolbar .ds-segmented { flex-basis: 100%; }
+}
+@media (max-width: 390px) {
+    .cal .cal-toolbar { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; }
+    .cal-toolbar .ds-segmented { grid-column: 1 / -1; justify-self: center; }
+    .cal-toolbar .cal-title, .cal-toolbar .hint { grid-column: 1 / -1; }
+    .cal-grid { gap: 2px; }
+}
+
+/* Матрица и граф прокручиваются отдельно, подписи строк остаются видны. */
+.wf-head, .wf-type, .wf-matrix-wrap, .wf-conditions, .wf-warn { margin-bottom: 0; }
+.wf-head, .wf-type, .wf-actions { gap: 8px; }
+.wf-type :is(.mud-menu, .mud-menu-activator) { min-width: 0; max-width: 100%; }
+.wf-actions .icon-lnk, .wf-graph-head .icon-lnk, .wf-head .seg-btn { min-height: 36px; }
+.wf-graph, .wf-conditions, .wf-matrix-wrap { padding: 8px; }
+.wf-matrix th, .wf-matrix td { padding: 8px 6px; }
+.wf-matrix th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.wf-matrix th .status-pill { max-width: min(112px, 33vw); white-space: normal; overflow-wrap: anywhere; }
+.wf-graph-scroll { max-height: 55dvh; }
+.wf-graph-head, .wf-cond-head, .ms-card-head, .ms-facts, .ms-tasks-head {
+    flex-wrap: wrap;
+    gap: 8px;
+    overflow-wrap: anywhere;
+}
+.ms-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.ms-card { min-width: 0; }
+.sr-head, .sr-tiles, .sr-chart { margin-bottom: 0; }
+.sr-head h2, .sr-tile-value { font-size: 20px; overflow-wrap: anywhere; }
+.sr-tile, .sr-chart { padding: 12px; }
+.sr-chart svg { width: 100%; height: auto; }
+.content > .panel:has(.sr-table, .ms-tasks-head) { flex: none; overflow-x: auto; }
+.sr-table table { min-width: 480px; }
+@media (max-width: 600px) {
+    .sr-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}

@@ -56,10 +56,10 @@ runs:
   using: composite
 
   steps:
-    - name: Setup .NET (версия из global.json)
+    - name: Setup .NET (последний патч ветки 10.0)
       uses: actions/setup-dotnet@v6
       with:
-        global-json-file: global.json
+        dotnet-version: 10.0.x
 
     # Ключ по всем csproj и global.json: состав пакетов меняется только вместе с ними, а смена SDK тянет
     # за собой другие ref-паки. restore-keys оставляют частичное попадание — при добавлении одного пакета
@@ -84,7 +84,7 @@ runs:
         DOTNET_NOLOGO: true
         DOTNET_CLI_TELEMETRY_OPTOUT: true
         DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
-      run: dotnet restore Flow.slnx
+      run: dotnet restore Flow.slnx -p:NuGetAuditMode=all -warnaserror:NU1900,NU1903,NU1904,NU1905
 
     # Собираем не всё решение, а ровно то, что нужно этой джобе: dotnet build тестового проекта тянет за
     # собой его ProjectReference и ничего сверх. Разница заметна там, где тестов на сорок миллисекунд, а

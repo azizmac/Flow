@@ -1,5 +1,6 @@
 using Flow.Auth.Data;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
@@ -20,7 +21,7 @@ public sealed class AuthFixture : IAsyncLifetime
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("pgvector/pgvector:pg16").Build();
 
-    private WebApplicationFactory<Program> Factory { get; set; } = null!;
+    internal WebApplicationFactory<Program> Factory { get; set; } = null!;
 
     private IServiceProvider Services => Factory.Services;
 
@@ -30,6 +31,9 @@ public sealed class AuthFixture : IAsyncLifetime
 
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            builder.UseEnvironment("Development");
+            builder.UseSetting("Smtp:Enabled", "false");
+            builder.UseSetting("Bootstrap:Password", "admin");
             builder.UseSetting("ConnectionStrings:Postgres", _container.GetConnectionString());
             builder.UseSetting("Auth:Issuer", "http://localhost");
             builder.UseSetting("Auth:UseEphemeralKeys", "true");

@@ -8,7 +8,7 @@ namespace Flow.Auth.Security;
 /// <summary>
 /// Создаёт учётную запись базового пользователя из секции Bootstrap при первом запуске.
 /// Хеш пароля пишется напрямую и CreateAsync вызывается без пароля: валидаторы пароля не применяются
-/// (пароль "admin" из env допустим — это решение оператора), уникальность username/email — применяется.
+/// (вне Development секрет проверяет хост), уникальность username/email применяется.
 /// Пароль помечается как подлежащий смене (<see cref="ApplicationUser.MustChangePassword"/>): пока он равен
 /// bootstrap-паролю, войти в приложение нельзя — только сменить. Если запись уже есть, а пароль всё ещё
 /// bootstrap-овский (базы, созданные до этого правила), флаг ставится при старте. Профиль Owner с тем же Id сеет Flow.Api.
@@ -17,6 +17,7 @@ public sealed class BootstrapUserSeeder(
     UserManager<ApplicationUser> users,
     IPasswordHasher<ApplicationUser> hasher,
     IOptions<BootstrapOptions> options,
+    IHostEnvironment environment,
     ILogger<BootstrapUserSeeder> logger)
 {
     /// <summary>Возвращает true, если пользователь был создан этим вызовом.</summary>
@@ -57,15 +58,25 @@ public sealed class BootstrapUserSeeder(
 
     private async Task FlagDefaultPasswordAsync(ApplicationUser user, string defaultPassword)
     {
-        // PasswordRiskAcceptedAt — человек сам решил оставить стандартный пароль: не переспрашиваем на каждом старте.
-        if (user.MustChangePassword || user.PasswordHash is null || user.PasswordRiskAcceptedAt is not null)
+        if (user.PasswordHash is null)
             return;
 
-        if (hasher.VerifyHashedPassword(user, user.PasswordHash, defaultPassword) == PasswordVerificationResult.Failed)
+        // На старой установке известный пароль опасен даже при уже установленном MustChangePassword.
+        // Новый секрет проверен хостом до старта сидера. Собственные пароли не перезаписываем.
+        if (!environment.IsDevelopment() &&
+            hasher.VerifyHashedPassword(user, user.PasswordHash, "admin") != PasswordVerificationResult.Failed)
+        {
+            user.PasswordHash = hasher.HashPassword(user, defaultPassword);
+            user.PasswordRiskAcceptedAt = null;
+        }
+        else if (user.MustChangePassword || (user.PasswordRiskAcceptedAt is null &&
+                 hasher.VerifyHashedPassword(user, user.PasswordHash, defaultPassword) == PasswordVerificationResult.Failed))
             return;
 
         user.MustChangePassword = true;
-        await users.UpdateAsync(user);
-        logger.LogWarning("Bootstrap user {Username} still has the default password — change required on next login", user.UserName);
+        var result = await users.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded)
+            throw new InvalidOperationException("Could not require a password change for the bootstrap owner.");
+        logger.LogWarning("Bootstrap owner must change the initial password on next login");
     }
 }

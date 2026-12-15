@@ -30,10 +30,12 @@ public sealed class AccountManagerTests(AuthFixture auth)
             Password));
 
         Assert.NotNull(result.Response);
+        Assert.Null(result.Response.InvitationSent);
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var account = await users.FindByIdAsync(result.Response.Id.ToString());
         Assert.NotNull(account);
         Assert.Equal(result.Response.Username, account.UserName);
+        Assert.True(account.EmailConfirmed);
 
         using var client = auth.CreateClient();
         using var login = await LoginPage.PostAsync(client, "inprocess-user", Password, "/");

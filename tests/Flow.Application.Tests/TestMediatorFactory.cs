@@ -124,7 +124,13 @@ public static class TestMediatorFactory
         return (all.Mediator, all.Boards, all.Tasks, all.Users, all.Accounts);
     }
 
-    private static (IMediator Mediator, FakeBoardRepository Boards, FakeTaskItemRepository Tasks, FakeUserRepository Users, FakeAccountService Accounts, FakeTaskCommentRepository Comments, FakeTaskActivityRepository Activities, FakeSearchIndexQueue SearchQueue, SearchOptions SearchOptions, FakeSearchQueryRepository SearchIndex, FakeQueryEmbeddingCache Embeddings, FakeAttachmentRepository Attachments, InMemoryFileStorage Storage, AttachmentOptions AttachmentOptions, FakeReranker Reranker, FakeVisionEmbeddingGenerator Vision, FakeUnitOfWork UnitOfWork, FakeGitRepositories Git, FakeGitProviderClient GitClient, Flow.Application.Features.GitIntegration.GitOptions GitOptions) Build()
+    public static (IMediator Mediator, FakeBoardRepository Boards, FakeUserRepository Users, FakeUnitOfWork UnitOfWork) CreateWithAgentModels(IAgentModels models)
+    {
+        var all = Build(models);
+        return (all.Mediator, all.Boards, all.Users, all.UnitOfWork);
+    }
+
+    private static (IMediator Mediator, FakeBoardRepository Boards, FakeTaskItemRepository Tasks, FakeUserRepository Users, FakeAccountService Accounts, FakeTaskCommentRepository Comments, FakeTaskActivityRepository Activities, FakeSearchIndexQueue SearchQueue, SearchOptions SearchOptions, FakeSearchQueryRepository SearchIndex, FakeQueryEmbeddingCache Embeddings, FakeAttachmentRepository Attachments, InMemoryFileStorage Storage, AttachmentOptions AttachmentOptions, FakeReranker Reranker, FakeVisionEmbeddingGenerator Vision, FakeUnitOfWork UnitOfWork, FakeGitRepositories Git, FakeGitProviderClient GitClient, Flow.Application.Features.GitIntegration.GitOptions GitOptions) Build(IAgentModels? agentModels = null)
     {
         var boards = new FakeBoardRepository();
         var tasks = new FakeTaskItemRepository(boards);
@@ -138,7 +144,7 @@ public static class TestMediatorFactory
         var attachments = new FakeAttachmentRepository();
         var storage = new InMemoryFileStorage();
         var attachmentOptions = new AttachmentOptions();
-        var searchIndex = new FakeSearchQueryRepository();
+        var searchIndex = new FakeSearchQueryRepository(users, tasks);
         var reranker = new FakeReranker();
         var visionEmbedder = new FakeVisionEmbeddingGenerator();
         var embedder = new FakeEmbeddingGenerator();
@@ -194,6 +200,8 @@ public static class TestMediatorFactory
         services.AddSingleton(searchOptions);
         var unitOfWork = new FakeUnitOfWork();
         services.AddSingleton<IUnitOfWork>(unitOfWork);
+        if (agentModels is not null)
+            services.AddSingleton(agentModels);
         services.AddFlowApplication();
 
         var mediator = services.BuildServiceProvider().GetRequiredService<IMediator>();

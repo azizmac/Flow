@@ -1,0 +1,86 @@
+/* В пустом состоянии оставляем одно действие с полной подписью под пояснением. */
+.dashboards-topbar:has(+ .content > .empty .ds-btn) .topbar-right,
+.dashboard-topbar:has(+ .content > .empty .ds-btn) .topbar-right .ds-btn.primary {
+    display: none;
+}
+
+.dashboards-content .ms-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.dashboards-content .ms-card { min-width: 0; gap: 6px; overflow-wrap: anywhere; }
+.dashboards-content .ms-card-head { flex-wrap: wrap; gap: 6px 12px; }
+.dashboards-content .ms-card-head b { flex-basis: 100%; font-size: 16px; }
+.dashboards-content .ms-card-head .hint { margin-left: 0; }
+.dashboards-content .ms-state { color: var(--text-secondary); font-size: 12px; }
+.dashboards-content .ms-facts { font-size: 13px; }
+
+.dashboard-topbar .topbar-left {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 6px;
+}
+.dashboard-topbar .topbar-back { grid-row: span 2; }
+.dashboard-topbar .topbar-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+.dashboard-topbar .topbar-right { gap: 6px; }
+.dashboard-topbar .ds-btn.sm { padding-inline: 9px; }
+.dashboard-topbar .ds-iconbtn, .dw-head .ds-iconbtn { min-width: 40px; min-height: 40px; }
+
+/* Порядок Y/X задаёт Razor. Ни позиции, ни размеры общей сетки при прокрутке не меняются. */
+.dash-grid { display: flex; flex-direction: column; flex: none; gap: 12px; }
+.dw-head.movable { cursor: default; touch-action: auto; }
+.dw-resize { display: none; }
+.dw.panel { flex: none; padding: 10px 14px 14px; gap: 6px; overflow-wrap: anywhere; }
+.dw-head { gap: 2px; }
+.dw-title { font-size: 16px; white-space: normal; }
+.dw-head .ds-icon svg { width: 17px; height: 17px; }
+.dw-open {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-width: 40px;
+    min-height: 40px;
+    font-size: 14px;
+    color: var(--accent);
+}
+.dw-body { flex: none; max-height: 65dvh; gap: 10px; }
+.dw-body > * { flex-shrink: 0; }
+.dw-sprint, .dw .ms-facts { flex-wrap: wrap; gap: 4px 12px; }
+.dw-bars, .dw-legend { gap: 10px; }
+.dw-label { white-space: normal; }
+
+@media (max-width: 560px) {
+    .dashboard-topbar .topbar-left { width: 100%; }
+    .dashboard-topbar .topbar-right { width: 100%; }
+    .dashboard-topbar .ds-btn.primary { flex: 1; }
+    .dashboard-topbar .mud-menu { margin-left: auto; }
+    .dw-pie { flex-direction: column; }
+    .dw-legend { width: 100%; flex: none; }
+
+    /* В первой строке код, срок и исполнитель. Название получает всю ширину. */
+    .dw-table.mud-simple-table { background: transparent; }
+    .dw-table.mud-simple-table table,
+    .dw-table.mud-simple-table table > tbody { display: block; }
+    .dw-table.mud-simple-table table > tbody > tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 6px 10px;
+        padding-block: 10px;
+        border-top: 1px solid var(--border);
+    }
+    .dw-table.mud-simple-table table tbody tr > td {
+        display: block;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        width: auto;
+        max-width: none;
+        padding: 0;
+        border: 0;
+        white-space: normal;
+        line-height: 1.4;
+    }
+    .dw-table .dw-task-title { grid-column: 1 / -1; grid-row: 2; font-size: 15px; }
+}

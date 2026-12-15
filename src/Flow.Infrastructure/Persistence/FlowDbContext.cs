@@ -1,4 +1,5 @@
 using Flow.Domain.Entities;
+using Flow.Domain.Entities.Ai;
 using Flow.Domain.Entities.GitIntegration;
 using Flow.Infrastructure.Search.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,10 @@ namespace Flow.Infrastructure.Persistence;
 public sealed class FlowDbContext(DbContextOptions<FlowDbContext> options) : DbContext(options)
 {
     public DbSet<Board> Boards => Set<Board>();
+    public DbSet<AiMemoryEntry> AiMemoryEntries => Set<AiMemoryEntry>();
+    public DbSet<AiSession> AiSessions => Set<AiSession>();
+    public DbSet<AiMessage> AiMessages => Set<AiMessage>();
+    public DbSet<AiSummary> AiSummaries => Set<AiSummary>();
 
     public DbSet<Status> Statuses => Set<Status>();
 

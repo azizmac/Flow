@@ -19,7 +19,7 @@
 
 <PageTitle>@(_user?.FullName ?? "Профиль") — Flow</PageTitle>
 
-<div class="topbar">
+<div class="topbar person-head">
     <div class="topbar-left">
         <a class="topbar-back" href="users" title="К людям"><Icon Name="arrow-left" Size="18" /></a>
         <div class="topbar-crumbs">
@@ -38,7 +38,7 @@
                 </DsButton>
             }
             <UserMenu User="_user" Size="30" Style="color:rgba(255,255,255,0.5)" CanDeactivate="CanDeactivate"
-                      OnOpen="() => { }" OnCopy="CopyUsername" OnDeactivate="() => SetActive(false)" OnActivate="() => SetActive(true)" />
+                      OnCopy="CopyUsername" OnDeactivate="() => SetActive(false)" OnActivate="() => SetActive(true)" />
         }
     </div>
 </div>
@@ -69,7 +69,7 @@ else if (_loadError is not null)
 }
 else if (_user is not null)
 {
-    <div class="content profile">
+    <div class="content profile person">
         <div class="profile-head">
             @if (IsMe)
             {
@@ -80,10 +80,13 @@ else if (_user is not null)
                         <Avatar User="_user" Size="64" Title="Сменить фото" />
                         <span class="avatar-edit-cover" aria-hidden="true"><Icon Name="edit" Size="18" /></span>
                     </label>
+                    <label class="person-photo-action" for="avatar-file">Сменить фото</label>
                     @if (!string.IsNullOrEmpty(_user.AvatarUrl))
                     {
                         <button type="button" class="avatar-edit-remove" title="Убрать фото" aria-label="Убрать фото"
-                                disabled="@_savingAvatar" @onclick="RemoveAvatar"><Icon Name="close-simple" Size="12" /></button>
+                                disabled="@_savingAvatar" @onclick="RemoveAvatar">
+                            <Icon Name="close-simple" Size="12" /><span class="person-photo-action">Убрать фото</span>
+                        </button>
                     }
                 </div>
             }
@@ -168,12 +171,12 @@ else if (_user is not null)
                     }
                     else
                     {
-                    <div class="side-card">
+                    <div class="side-card personal-data">
                         <div class="card-head">
                             <div class="section-title">Личные данные</div>
                             @if (IsDirty)
                             {
-                                <div style="display:flex;gap:8px;align-items:center;">
+                                <div class="personal-actions" style="display:flex;gap:8px;align-items:center;">
                                     <span class="hint"><span class="kbd">Ctrl Enter</span> сохранить</span>
                                     <InlineActions Busy="_saving" OnSave="SaveProfile" OnCancel="ResetForm" />
                                 </div>

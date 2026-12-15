@@ -14,10 +14,20 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-# Переменные читают оба стека; без файла берутся значения по умолчанию из compose.
+# Не заменяем значения в существующем файле при обновлении.
 if (-not (Test-Path ".env")) {
-    Copy-Item ".env.example" ".env"
-    Write-Host ".env создан из .env.example — проверьте порты и пароли"
+    $secrets = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $lines = foreach ($line in [IO.File]::ReadAllLines((Join-Path $root ".env.example"))) {
+            if ($line -match '^(BOOTSTRAP_PASSWORD|OPENCODE_SERVER_PASSWORD)=$') {
+                $bytes = New-Object byte[] 24
+                $secrets.GetBytes($bytes)
+                $line + [BitConverter]::ToString($bytes).Replace('-', '')
+            } else { $line }
+        }
+        [IO.File]::WriteAllLines((Join-Path $root ".env"), [string[]]$lines)
+    } finally { $secrets.Dispose() }
+    Write-Host ".env создан. Начальный пароль владельца находится в BOOTSTRAP_PASSWORD."
     Write-Host ""
 }
 
@@ -26,7 +36,15 @@ if ($LASTEXITCODE -ne 0) { throw "init-env.ps1 завершился с ошиб�
 
 Write-Host ""
 Write-Host "== данные =="
-docker compose -f docker-compose.data.yml up -d
+$settings = docker compose config --environment | Where-Object { $_ -match '^OPENCODE_(ENABLED|API_URL)=' }
+if ($LASTEXITCODE -ne 0) { throw "Не удалось прочитать конфигурацию Compose." }
+$enabled = ($settings | Where-Object { $_ -match '^OPENCODE_ENABLED=' }) -replace '^OPENCODE_ENABLED=', ''
+$url = ($settings | Where-Object { $_ -match '^OPENCODE_API_URL=' }) -replace '^OPENCODE_API_URL=', ''
+if ((!$enabled -or $enabled -eq 'true') -and (!$url -or $url.TrimEnd('/') -eq 'http://opencode:4096')) {
+    docker compose -f docker-compose.data.yml up -d
+} else {
+    docker compose -f docker-compose.data.yml up -d --scale opencode=0 --scale opencode-egress=0
+}
 if ($LASTEXITCODE -ne 0) { throw "стек данных не поднялся" }
 
 Write-Host ""

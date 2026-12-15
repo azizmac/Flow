@@ -1,5 +1,5 @@
 ﻿# Создаёт общую сеть и внешние тома данных (Windows). Аналог docker/data/init-env.sh.
-# Контейнеры и LM Studio не запускает; общий том репозиториев затем используют api и OpenCode.
+# Контейнеры и LM Studio не запускает. Том репозиториев использует только API.
 # Инструкция запуска агента: docs/OpenCode_setup.md.
 #
 #   powershell -ExecutionPolicy Bypass -File docker/data/init-env.ps1
@@ -8,6 +8,13 @@
 $ErrorActionPreference = "Stop"
 
 $network = "flow-network"
+if (-not (docker network ls --quiet --filter 'name=^flow-opencode$')) {
+    docker network create --internal flow-opencode | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Не удалось создать сеть flow-opencode." }
+}
+if ((docker network inspect -f '{{.Internal}}' flow-opencode) -ne 'true') {
+    throw "Сеть flow-opencode должна быть внутренней (--internal)."
+}
 $volumes = @{ "flow-postgres-data" = "postgres"; "flow-minio-data" = "minio"; "flow-models-data" = "models"; "flow-repository-workspaces" = "repositories" }
 $dataRoot = $env:DATA_ROOT
 # Веса моделей поиска (профиль ai) обычно живут не там, где данные: их не бэкапят и переиспользуют

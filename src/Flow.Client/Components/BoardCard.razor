@@ -1,51 +1,70 @@
-@* Карточка проекта: ключ + меню, название (+ инлайн-переименование), дата, пилюли статусов,
-   футер «N задач · следующая KEY-n». Клик → OnOpen. *@
+@* Строка проекта. Доступные статусы описывают настройки проекта, а не прогресс задач. *@
 @inject BrowserInterop Browser
 @inject NavigationManager Nav
+@inject AppState State
 
-<div class="board-card" @onclick="Open" role="link" tabindex="0" @onkeydown="OnCardKey">
-    <div class="board-card-head">
-        <span class="board-card-key">
-            <KeyChip Value="@Board.Key" />
-            @if (Board.Visibility == BoardVisibility.Private)
-            {
-                <span class="lock-ico" title="Приватный проект: видят только участники"><Icon Name="lock" Size="13" /></span>
-            }
-        </span>
-        <RowMenu ShowOpen="true" ShowRename="CanRename" ShowDelete="CanDelete" ShowTaskTypes="CanConfigure" ShowStatuses="CanConfigure" ShowAccess="CanManageMembers"
-                 Size="26" Style="color:rgba(255,255,255,0.5)"
-                 OnOpen="Open" OnRename="StartRename" OnCopy="CopyKey" OnDelete="() => OnDelete.InvokeAsync(Board)"
-                 OnTaskTypes="() => OnTaskTypes.InvokeAsync(Board)" OnStatuses="() => OnStatuses.InvokeAsync(Board)" OnWorkflow="@(() => Nav.NavigateTo($"boards/{Board.Id}/workflow"))" OnAccess="() => OnAccess.InvokeAsync(Board)"
-                 ShowApplyConfig="CanConfigure" OnApplyConfig="() => OnApplyConfig.InvokeAsync(Board)"
-                 ShowSaveTemplate="CanSaveTemplate" OnSaveTemplate="() => OnSaveTemplate.InvokeAsync(Board)" />
-    </div>
-    <div>
-        <div class="board-card-name">
+<article class="project-row">
+    <div class="project-grid project-line">
+        <div class="project-identity">
             @if (_renaming)
             {
-                <input id="@_inputId" value="@_name" maxlength="200"
-                       @oninput="e => _name = e.Value?.ToString() ?? string.Empty"
-                       @onkeydown="OnRenameKey" @onblur="CommitRename"
-                       @onclick:stopPropagation />
+                <input class="project-name project-rename" id="@_inputId" @bind="_name" maxlength="200" aria-label="Название проекта"
+                       @bind:event="oninput"
+                       @onkeydown="OnRenameKey" @onblur="CommitRename" />
             }
             else
             {
-                @Board.Name
+                <a class="project-name" href="@($"tasks?board={Board.Id}")" @onclick="RememberBoard">
+                    @Board.Name
+                    @if (Board.Visibility == BoardVisibility.Private)
+                    {
+                        <span class="lock-ico" title="Приватный проект: видят только участники">
+                            <Icon Name="lock" Size="14" /><span class="sr-only">Приватный проект</span>
+                        </span>
+                    }
+                </a>
             }
+            <div class="project-meta">
+                <span class="project-key">@Board.Key</span>
+                <span class="project-mobile-count">@(Board.TaskCount == 0 ? "Нет задач" : Ru.Tasks(Board.TaskCount))</span>
+            </div>
         </div>
-        <div class="board-card-date">создана @Ru.Date(Board.CreatedAt)</div>
+        <span class="project-count @(Board.TaskCount == 0 ? "zero" : "")"><span class="sr-only">Задач: </span>@Board.TaskCount</span>
+        <span class="project-date"><span class="sr-only">Создан </span>@Ru.Date(Board.CreatedAt)</span>
+        <span class="project-code"><span class="sr-only">Следующий код </span>@Board.Key-@Board.NextTaskNumber</span>
+        <button type="button" class="project-toggle" @onclick="() => _expanded = !_expanded"
+                aria-expanded="@(_expanded ? "true" : "false")" aria-controls="@DetailsId">
+            <span class="project-status-count">@Board.Statuses.Count @Ru.Plural(Board.Statuses.Count, "статус", "статуса", "статусов")</span>
+            <span class="project-compact">Детали</span>
+            <span class="sr-only"> проекта @Board.Key</span>
+            <Icon Name="chevron-down" Size="16" />
+        </button>
+        <div class="project-actions">
+            <RowMenu ShowOpen="true" ShowRename="CanRename" ShowDelete="CanDelete" ShowTaskTypes="CanConfigure" ShowStatuses="CanConfigure" ShowAccess="CanManageMembers"
+                     Size="36" Style="color:var(--project-secondary)"
+                     OnOpen="Open" OnRename="StartRename" OnCopy="CopyKey" OnDelete="() => OnDelete.InvokeAsync(Board)"
+                     OnTaskTypes="() => OnTaskTypes.InvokeAsync(Board)" OnStatuses="() => OnStatuses.InvokeAsync(Board)" OnWorkflow="@(() => Nav.NavigateTo($"boards/{Board.Id}/workflow"))" OnAccess="() => OnAccess.InvokeAsync(Board)"
+                     ShowApplyConfig="CanConfigure" OnApplyConfig="() => OnApplyConfig.InvokeAsync(Board)"
+                     ShowSaveTemplate="CanSaveTemplate" OnSaveTemplate="() => OnSaveTemplate.InvokeAsync(Board)" />
+        </div>
     </div>
-    <div class="board-card-pills">
-        @foreach (var s in Board.Statuses)
+    <div id="@DetailsId" class="project-details" hidden="@(!_expanded)">
+        @if (_expanded)
         {
-            <span class="status-pill"><span class="sd" style="background:@StatusColors.For(s)"></span>@s.Name</span>
+            <div class="project-compact">
+                <span>Создан @Ru.Date(Board.CreatedAt)</span>
+                <span>Следующий код <span class="project-code">@Board.Key-@Board.NextTaskNumber</span></span>
+            </div>
+            <div class="project-status-label">Доступные статусы задач</div>
+            <div class="project-statuses">
+                @foreach (var s in Board.Statuses)
+                {
+                    <span><span class="sd" style="background:@StatusColors.For(s)"></span>@s.Name</span>
+                }
+            </div>
         }
     </div>
-    <div class="board-card-foot">
-        <span>@(Board.TaskCount == 0 ? "Пока нет задач" : Ru.Tasks(Board.TaskCount))</span>
-        <span class="code">следующая @Board.Key-@Board.NextTaskNumber</span>
-    </div>
-</div>
+</article>
 
 @code {
     [Parameter, EditorRequired] public BoardResponse Board { get; set; } = default!;
@@ -66,13 +85,19 @@
     [Parameter] public EventCallback<string> OnCopy { get; set; }
 
     private readonly string _inputId = "bc-" + Guid.NewGuid().ToString("N")[..8];
+    private string DetailsId => $"project-details-{Board.Id:N}";
+    private bool _expanded;
     private bool _renaming;
     private string _name = "";
     private bool _cancelled;
 
     private Task Open() => _renaming ? Task.CompletedTask : OnOpen.InvokeAsync(Board);
 
-    private Task OnCardKey(KeyboardEventArgs e) => e.Key == "Enter" && !_renaming ? Open() : Task.CompletedTask;
+    private void RememberBoard(MouseEventArgs e)
+    {
+        if (e.Button == 0 && !e.CtrlKey && !e.MetaKey && !e.ShiftKey && !e.AltKey)
+            State.SetLastBoard(Board.Id);
+    }
 
     private async Task StartRename()
     {

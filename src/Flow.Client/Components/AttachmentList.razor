@@ -47,12 +47,12 @@
                 </div>
                 @* Спиннера больше нет и он не нужен: прогресс скачивания показывает сам браузер. *@
                 <a class="icon-lnk" href="@Href(item)" download="@item.FileName" title="Скачать">
-                    <Icon Name="arrow-left" Size="13" Style="transform:rotate(-90deg);" />
+                    <Icon Name="arrow-left" Size="13" Style="transform:rotate(-90deg);" /><span class="task-mobile">Скачать</span>
                 </a>
                 @if (CanDelete(item))
                 {
                     <button type="button" class="icon-lnk danger" title="Удалить" @onclick="() => StartDelete(item)">
-                        <Icon Name="trash" Size="13" />
+                        <Icon Name="trash" Size="13" /><span class="task-mobile">Удалить</span>
                     </button>
                 }
             </div>

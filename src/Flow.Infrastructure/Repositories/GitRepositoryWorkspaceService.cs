@@ -35,15 +35,14 @@ internal sealed class GitRepositoryWorkspaceService(
     private static readonly string[] ExcludedFilePrefixes =
     ["credentials.", "secrets.", "token.", "tokens.", "access_token.", "refresh_token.", "private-key.", "private_key."];
 
-    public string GetAgentDirectory(GitRepository repository)
+    public async Task<string> ReadContextAsync(
+        IReadOnlyList<GitRepository> repositories, string query, CancellationToken cancellationToken)
     {
-        if (repository.LastSyncedCommit is null)
-            throw new InvalidOperationException("Repository has no synchronized revision.");
-
-        return Path.Combine(options.AgentWorkspaceRoot, repository.Id.ToString("N"), repository.LastSyncedCommit);
+        var snapshot = await CreateAnalysisDirectoryAsync(repositories, cancellationToken);
+        return await SnapshotSearch.ReadAsync(snapshot, repositories, query, cancellationToken);
     }
 
-    public async Task<string> CreateAnalysisDirectoryAsync(IReadOnlyList<GitRepository> repositories, CancellationToken cancellationToken)
+    private async Task<string> CreateAnalysisDirectoryAsync(IReadOnlyList<GitRepository> repositories, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(repositories);
         if (repositories.Count == 0)
@@ -87,7 +86,7 @@ internal sealed class GitRepositoryWorkspaceService(
             if (Directory.Exists(destination))
             {
                 ValidateAnalysisDirectory(destination, revisions.Select(revision => RepositoryAlias(revision.Id)).ToArray(), cancellationToken);
-                return AnalysisAgentDirectory(contextKey);
+                return destination;
             }
 
             staging = Path.Combine(analysesRoot, ".staging-" + Guid.NewGuid().ToString("N"));
@@ -111,7 +110,7 @@ internal sealed class GitRepositoryWorkspaceService(
                 ValidateAnalysisDirectory(destination, revisions.Select(revision => RepositoryAlias(revision.Id)).ToArray(), cancellationToken);
             }
 
-            return AnalysisAgentDirectory(contextKey);
+            return destination;
         }
         catch (OperationCanceledException)
         {
@@ -133,9 +132,6 @@ internal sealed class GitRepositoryWorkspaceService(
                 TryDelete(staging);
         }
     }
-
-    private string AnalysisAgentDirectory(string contextKey) =>
-        Path.Combine(options.AgentWorkspaceRoot, ".agent-analyses", contextKey).Replace('\\', '/');
 
     private static string RepositoryAlias(Guid repositoryId) => $"repository-{repositoryId:N}";
 

@@ -11,7 +11,7 @@ A project task tracker built on .NET 10: backend, authentication and a Blazor In
 
 Flow tracks a team's work: projects (boards) with their own status sets, tasks with human-readable codes (`FLOW-12`), assignees, roles and access rules. Everything runs on your own infrastructure — no external services required.
 
-The longer-term goal is an AI assistant inside the tracker: grounded in the team's knowledge base, it drafts specifications in the project's own format, decomposes them into board tasks, and builds business-process diagrams. Inference runs locally so project data stays within the team's infrastructure. A technical form already answers questions about synchronized repositories through OpenCode and LM Studio; design of the complete workflow continues in [#1](https://github.com/azizmac/Flow/issues/1) and [#5](https://github.com/azizmac/Flow/issues/5).
+OpenCode answers questions about repository code and reviews task requirements. Projects default to a local model. Project administrators can opt into a subscription, which sends questions, task descriptions and code snippets to an external provider. Plans for team knowledge, specifications and task decomposition are tracked in [#1](https://github.com/azizmac/Flow/issues/1) and [#5](https://github.com/azizmac/Flow/issues/5).
 
 ## What works today
 
@@ -52,16 +52,15 @@ Every write performed by the AI goes through human confirmation: draft, confirm,
 
 ## Running it
 
-Docker with the Compose plugin is the only prerequisite.
+Install Docker with Compose and, for the shell script, OpenSSL. If you already have this revision on another computer, open the repository and run just the start command. [Setup on another computer](docs/OpenCode_setup.md) covers model selection and signing in again.
 
 ```bash
 git clone https://github.com/azizmac/Flow.git
 cd Flow
-cp .env.example .env
 sh docker/up.sh                                  # network and volumes, then data and application
 ```
 
-What the script does step by step, and its flags, is covered in "The start script" below. On Windows, run `powershell -ExecutionPolicy Bypass -File docker/up.ps1` instead. The same thing by hand:
+On Windows, run `powershell -ExecutionPolicy Bypass -File docker/up.ps1`. The start script creates a missing `.env` with two random passwords. If the file exists, check `BOOTSTRAP_PASSWORD` and `OPENCODE_SERVER_PASSWORD`. Each enabled service needs its own secret of at least 16 characters. For a manual start with the bundled server, first create `.env` from the template and set both passwords, then run these commands.
 
 ```bash
 sh docker/data/init-env.sh                       # once: shared network and data volumes
@@ -73,7 +72,7 @@ The first build takes a few minutes. Once the containers are up, Flow is at http
 
 Services: interface, JSON API (`/api`) and authentication :8080, OpenCode :4096, PostgreSQL :5432, S3-compatible storage :9000 with its console on :9001. Ports and the bootstrap user's credentials come from `.env`, which is not tracked in git — the same file feeds both stacks. If a local PostgreSQL already holds port 5432, set `POSTGRES_PORT=5433`. On Windows, run `docker/data/init-env.ps1` instead of the shell script.
 
-Use `/agents/test` to ask about code after binding and synchronizing a project repository. See the [OpenCode setup guide (Russian)](docs/OpenCode_setup.md) for LM Studio, shared workspaces, Rider and troubleshooting. OpenCode starts with the normal data stack, without an `agent` profile; LM Studio runs separately on the host.
+Choose the model and synchronize a repository in project settings with `ManageGit`. Questions and task reviews require `RunAgent`. Check the answer on `/agents/test`. Sign in to OpenCode CLI v2 again on each new computer. The [setup guide](docs/OpenCode_setup.md) uses `openai/gpt-6-astra` as an example for subscriptions that include this model.
 
 Token-signing certificates are generated on first start. Migrations create one `flow` database layout: core tables in the `public` schema and Identity/OpenIddict tables in `auth`. The two stacks start in any order: the backend waits for the database when necessary (`Startup:DatabaseWaitTimeoutSeconds`, 60 s by default).
 
@@ -81,9 +80,9 @@ Token-signing certificates are generated on first start. Migrations create one `
 
 `docker/up.sh` (and its Windows twin `docker/up.ps1`) is the same three commands in the right order, because Compose has no `depends_on` across projects and the data stack has to come up separately. Step by step:
 
-1. **`.env`** — copied from `.env.example` if missing. Both stacks read it; without it the compose defaults apply.
-2. **`docker/data/init-env.sh`** — the shared `flow-network` network and the external `flow-postgres-data`, `flow-minio-data`, `flow-models-data`, `flow-repository-workspaces` volumes. `DATA_ROOT` puts the volumes on a directory of your choice: `DATA_ROOT=/mnt/flow sh docker/up.sh` (only honoured when the volumes are created).
-3. **Data stack** — `docker compose -f docker-compose.data.yml up -d`: PostgreSQL, S3 and OpenCode.
+1. The script creates **`.env`** only if it is missing. Existing settings are preserved.
+2. **`docker/data/init-env.sh`** — the shared `flow-network`, the internal `flow-opencode` network and the external `flow-postgres-data`, `flow-minio-data`, `flow-models-data`, `flow-repository-workspaces` volumes. `DATA_ROOT` puts the volumes on a directory of your choice: `DATA_ROOT=/mnt/flow sh docker/up.sh` (only honoured when the volumes are created).
+3. **Data services** include PostgreSQL and S3. The script starts OpenCode and its proxy when the agent is enabled with the default URL.
 4. **Application stack** — `docker compose up -d --build`: one api service hosting authentication and the server-rendered client.
 
 | Flag | What it does |
@@ -96,11 +95,11 @@ Every step is idempotent: an existing network, volumes and `.env` are left alone
 
 For external databases/storage, set `POSTGRES_HOST` and `S3_ENDPOINT` in `.env`, create the shared network and volumes with init, then bring up the application — `docker compose up -d --build`. The agent still requires an available OpenCode server; to run it separately, use `docker compose -f docker-compose.data.yml up -d opencode`.
 
-In Rider, manually run `Flow (init Windows)` or `Flow (init Linux/macOS)` before the first start. `Flow (data stack)` starts infrastructure including OpenCode, `Flow (full stack)` then starts the application, and `Flow Only` starts only the application on an existing data stack. `Flow Only` uses the Debug overlay; choose Debug rather than Run to attach the debugger. Init is not called automatically by the stack configurations.
+In Rider, prepare `.env` with both passwords and run `Flow (init Windows)` or `Flow (init Linux/macOS)` before the first start. `Flow (data stack)` starts infrastructure including OpenCode, `Flow (full stack)` then starts the application, and `Flow Only` starts only the application on an existing data stack. `Flow Only` uses the Debug overlay; choose Debug rather than Run to attach the debugger. Init is not called automatically by the stack configurations.
 
 ### Two stacks, and why
 
-Data and the OpenCode service live in the `flow-data` Compose project. PostgreSQL, S3 and repository workspaces use external volumes, so `docker compose down -v` in the application stack cannot touch them — it only drops the Auth module's keys and certificates, which are recreated on the next start. Flow.Api writes checkouts to `flow-repository-workspaces`; OpenCode reads that same volume read-only.
+Data and the OpenCode service live in the `flow-data` Compose project. PostgreSQL, S3 and repository workspaces use external volumes, so `docker compose down -v` in the application stack cannot touch them — it only drops the Auth module's keys and certificates, which are recreated on the next start. Only Flow.Api accesses checkouts in `flow-repository-workspaces`. OpenCode receives selected snippets without a repository mount.
 
 | What you want | Command |
 |---|---|
@@ -109,7 +108,7 @@ Data and the OpenCode service live in the `flow-data` Compose project. PostgreSQ
 | Stop the data stack (data stays) | `docker compose -f docker-compose.data.yml down` |
 | Delete the data, deliberately | `docker compose -f docker-compose.data.yml down` then `docker volume rm flow-postgres-data flow-minio-data` |
 
-To keep the data somewhere specific, create the volumes with `DATA_ROOT=/mnt/flow sh docker/data/init-env.sh`. To use a managed PostgreSQL or an external S3, point `POSTGRES_HOST` and `S3_ENDPOINT` at them in `.env` and skip the local postgres/s3 services. The agent still needs an available OpenCode server and matching repository storage.
+To keep the data somewhere specific, create the volumes with `DATA_ROOT=/mnt/flow sh docker/data/init-env.sh`. To use a managed PostgreSQL or an external S3, point `POSTGRES_HOST` and `S3_ENDPOINT` at them in `.env` and skip the local postgres/s3 services. The agent still needs an available OpenCode server with an empty workspace.
 
 ### Backups
 
@@ -148,11 +147,9 @@ With an NVIDIA card, add the hardware overlay so the text service uses the CUDA 
 From scratch on a new machine:
 
 ```bash
-sh docker/data/init-env.sh                                      # network and volumes, once
-docker compose -f docker-compose.data.yml up -d                 # data
+sh docker/up.sh                                                 # creates a missing .env and starts Flow
 sh docker/data/pull-models.sh                                   # embedder and reranker weights, ~1.2 GB
 docker compose -f docker-compose.data.yml --profile ai up -d    # the models
-cp .env.example .env                                            # then set the flags, see below
 docker compose up -d --build                                    # the application
 ```
 
@@ -253,16 +250,16 @@ The first start creates a bootstrap user — the single account every other acco
 | | |
 |---|---|
 | Login | `admin` (the email `admin@flow.com` works too) |
-| Password | `admin` — must be changed at first sign-in |
+| Password | The value of `BOOTSTRAP_PASSWORD` in `.env` |
 | Role | Owner: full rights over projects, people and roles |
 
-The values come from `.env` (`BOOTSTRAP_USERNAME`, `BOOTSTRAP_EMAIL`, `BOOTSTRAP_PASSWORD`) and are applied once, when the database is created. Changing them after the first run has no effect — change the password through the UI instead.
+For a new owner, `BOOTSTRAP_USERNAME` and `BOOTSTRAP_EMAIL` set the login and email. On upgrade outside Development, Flow replaces the legacy default password `admin` with `BOOTSTRAP_PASSWORD` if the bootstrap owner still uses that default. Custom passwords are preserved.
 
 **1. Open http://localhost:8080.** The interface and `/account/login` sign-in page are served by the same host. The login field accepts either a username or an email.
 
 ![Flow sign-in page](docs/images/login.png)
 
-**2. Set your own password.** The initial password is flagged as temporary, so a password-change form opens instead of the app: the current password is `admin`, the new one must be at least 8 characters. Authentication does not complete until it is changed.
+**2. Set your own password.** Enter the temporary password from `.env` and choose a new password of at least eight characters. The initial owner must complete this step before using the app.
 
 ![Mandatory initial password change](docs/images/change-password.png)
 
@@ -270,13 +267,30 @@ The values come from `.env` (`BOOTSTRAP_USERNAME`, `BOOTSTRAP_EMAIL`, `BOOTSTRAP
 
 ![Project list](docs/images/boards.png)
 
-**4. Check yourself under "Люди" (People).** The bootstrap user shows up as "Основатель" (Owner) with an active status; the "Добавить" button creates everyone else — they also get a temporary password to change at their first sign-in.
+**4. Check yourself under "Люди" (People).** The bootstrap user shows up as "Основатель" (Owner) with an active status; the "Добавить" button creates everyone else — invited users can defer changing a temporary password until their next sign-in.
 
 ![People section showing the bootstrap user](docs/images/users.png)
 
 Sign out with the icon next to your name at the bottom of the sidebar. A forgotten password is reset by an Owner from that person's profile; if the Owner account itself is lost, removing the data volumes (see "Two stacks, and why") wipes everything and the bootstrap user is created again.
 
 The interface is in Russian.
+
+### Email invitations
+
+Email is off by default. To enable invitations, set `SMTP_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT` (587 by default),
+and `SMTP_FROM` in the deployment environment. The SMTP relay must support STARTTLS. Set both `SMTP_USERNAME` and
+`SMTP_PASSWORD` if it requires authentication. Store the password as a secret. Set `AUTH_ISSUER` to Flow's public HTTPS
+URL. Only Development allows HTTP on loopback.
+
+Flow sends a link after saving a new user and profile. Share the temporary password separately. The recipient
+opens the link and clicks the confirmation button within 24 hours, then signs in. Existing accounts keep their
+current sign-in process. Invited users can defer the password change for one session. The bootstrap owner must
+change it on first sign-in.
+
+If delivery fails, the user remains in People and the creator sees a warning. A sign-in attempt with the correct
+password requests a fresh link for an unconfirmed address, at most once per minute per account on each server.
+Turning off SMTP keeps existing invitations valid and confirmation mandatory for those accounts.
+Changing an invited account's address invalidates the old link and requires confirmation of the new address.
 
 ## Documentation
 

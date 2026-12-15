@@ -13,7 +13,7 @@
 
 <PageTitle>@(_dashboard?.Name ?? "Дашборд") — Flow</PageTitle>
 
-<div class="topbar">
+<div class="topbar dashboard-topbar">
     <div class="topbar-left">
         <a class="topbar-back" href="dashboards" title="Все дашборды"><Icon Name="arrow-left" Size="18" /></a>
         @if (_dashboard is not null)
@@ -25,10 +25,10 @@
     <div class="topbar-right">
         @if (_dashboard is not null)
         {
-            <DsIconButton Icon="history" Size="30" Title="Обновить данные" OnClick="Refresh" />
+            <DsButton Variant="secondary" Size="sm" Title="Обновить данные" OnClick="Refresh">Обновить</DsButton>
             @if (_dashboard.IsOwn)
             {
-                <DsButton Variant="primary" Size="sm" Icon="plus" OnClick="() => _editingWidget = NewWidget">Виджет</DsButton>
+                <DsButton Variant="primary" Size="sm" Icon="plus" OnClick="() => _editingWidget = NewWidget">Добавить виджет</DsButton>
             }
             @if (_dashboard.IsOwn || CanDelete)
             {
@@ -61,7 +61,7 @@
             <div class="empty-title">Виджетов пока нет</div>
             @if (_dashboard.IsOwn)
             {
-                <div>Список задач по FQL, счётчик, разбивка по статусам или людям, создано/закрыто, burndown, прогресс вехи, заметка.</div>
+                <div>Начните со списка задач, счётчика или графика прогресса.</div>
                 <DsButton Variant="primary" Size="md" Icon="plus" OnClick="() => _editingWidget = NewWidget">Добавить виджет</DsButton>
             }
         </div>

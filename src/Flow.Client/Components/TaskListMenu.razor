@@ -1,0 +1,29 @@
+@* Общая кнопка мобильных меню вида, действий проекта и сортировки.
+   Поповер MudMenu остаётся в портале, за пределами прокручиваемого списка. *@
+<MudMenu @bind-Open="_open" PopoverClass="flow-pop task-options" ListClass="flow-pop-list"
+         AnchorOrigin="@(Right ? Origin.BottomRight : Origin.BottomLeft)"
+         TransformOrigin="@(Right ? Origin.TopRight : Origin.TopLeft)"
+         Dense="true" DropShadow="false" Ripple="false" AriaLabel="@Label">
+    <ActivatorContent>
+        <button type="button" class="tasks-control" aria-haspopup="menu" aria-expanded="@(_open ? "true" : "false")"
+                @onclick="() => _open = !_open" @onclick:stopPropagation @onkeydown="OnTriggerKey">
+            @Trigger
+        </button>
+    </ActivatorContent>
+    <ChildContent>@ChildContent</ChildContent>
+</MudMenu>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment Trigger { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public bool Right { get; set; }
+
+    private bool _open;
+
+    private void OnTriggerKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+            _open = false;
+    }
+}

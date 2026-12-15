@@ -10,6 +10,9 @@ public static class AuthConstants
     /// <summary>Политика страниц с cookie-схемой (смена пароля и т.п.).</summary>
     public const string CookiePolicy = "AuthCookie";
 
+    /// <summary>Добавляется только в cookie текущего входа, не переносится в OAuth-токены.</summary>
+    public const string PasswordChangeDeferred = "flow:password_change_deferred";
+
     /// <summary>
     /// Схема-диспетчер: есть заголовок Authorization: Bearer — проверяем токен OpenIddict,
     /// нет — cookie flow.auth. Нужна из-за того, что в одном хосте теперь живут и JSON-API

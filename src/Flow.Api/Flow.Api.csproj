@@ -5,6 +5,8 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+        <!-- При restore в Docker ещё нет .razor, по которым SDK обнаруживает зависимость от blazor.web.js. -->
+        <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
     </PropertyGroup>
 
     <ItemGroup>
@@ -17,7 +19,7 @@
 
     <ItemGroup>
         <!-- Нужно самому startup-проекту для dotnet ef (DbContext живёт в Flow.Infrastructure). -->
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
@@ -30,7 +32,7 @@
 
     <ItemGroup>
         <!-- Swagger: документ OpenAPI строит встроенный генератор ASP.NET Core, Swashbuckle даёт только UI (см. OpenApi/SwaggerSetup). -->
-        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
+        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
         <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.2.3" />
     </ItemGroup>
 

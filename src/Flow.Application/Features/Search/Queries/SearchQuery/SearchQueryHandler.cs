@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using Flow.Application.Abstractions;
+using Flow.Application.Exceptions;
 using Flow.Application.Security;
 using Flow.Domain.Entities;
 using Flow.Shared.Contracts.Search;
@@ -40,10 +41,10 @@ internal sealed class SearchQueryHandler(
             throw new ArgumentException("Запрос поиска не может быть пустым.", nameof(request.Text));
 
         var started = Stopwatch.GetTimestamp();
-        // Видимые проекты — одним запросом на весь поиск: ими фильтруются и выдача индекса (BoardId чанка),
-        // и разбор строки (проект:KEY, статусы, код задачи) — скрытый проект не должен угадываться даже по ключу.
+        // Скрытый проект не должен угадываться даже по фильтрам в строке или коду задачи.
         var visible = await projectAccess.VisibleBoardIdsAsync(actor, cancellationToken);
-        var resolved = await ResolveAsync(intent, actor, request, visible, cancellationToken);
+        var byCode = intent.TaskCode is { } code ? await tasks.GetByCodeAsync(code, cancellationToken) : null;
+        var resolved = await ResolveAsync(intent, actor, request, visible, byCode, cancellationToken);
 
         // Код задачи в строке — это не поиск, а прямое попадание: задача идёт первой в выдаче,
         // а клиент может открыть её сразу.
@@ -51,7 +52,8 @@ internal sealed class SearchQueryHandler(
 
         // «PROJ-142» и больше ничего: искать нечего, отдаём только саму задачу.
         if (resolved.Text.Length == 0 && !HasSearchableFilters(resolved))
-            return Respond(direct is null ? [] : [direct], direct is null ? 0 : 1, false, SearchMode.Filters, intent, resolved, direct, started);
+            return Respond(direct is null || request.Offset > 0 ? [] : [direct], direct is null ? 0 : 1,
+                false, SearchMode.Filters, intent, resolved, direct, started);
 
         var query = options.Query;
         float[]? embedding = null;
@@ -70,7 +72,8 @@ internal sealed class SearchQueryHandler(
         // Векторная половина нужна во всех режимах, кроме Text, и только когда есть что эмбеддить.
         // Выключенные эмбеддинги — не деградация, а настройка: выдача честно остаётся текстовой,
         // и клиент не показывает «модель недоступна» там, где её просто не просили.
-        if (request.Mode != SearchMode.Text && resolved.Text.Length > 0 && options.Embeddings.Enabled)
+        var useEmbeddings = request.Mode != SearchMode.Text && resolved.Text.Length > 0 && options.Embeddings.Enabled;
+        if (useEmbeddings)
         {
             try
             {
@@ -86,6 +89,26 @@ internal sealed class SearchQueryHandler(
 
         var visionEmbedding = await AwaitVisionAsync(visionTask);
 
+        if (useEmbeddings || visionTask is not null)
+        {
+            // За время ожидания любой модели (включая таймаут) могли отозвать членство,
+            // понизить роль, перенести или удалить задачу. Старое попадание не отдаём и не ранжируем.
+            var fresh = await index.RefreshAccessAsync(actor.Id, byCode?.Id, cancellationToken);
+            if (fresh.Actor is not { IsActive: true } current)
+                throw new UnauthorizedActorException("Доступ к поиску закрыт.");
+
+            visible = await projectAccess.VisibleBoardIdsAsync(current, cancellationToken);
+            var previousText = resolved.Text;
+            resolved = await ResolveAsync(intent, current, request, visible, fresh.Task, cancellationToken);
+            direct = resolved.Task is { } pinned ? ToItem(pinned, resolved.TaskIsClosed) : null;
+            if (resolved.Text != previousText)
+            {
+                // Нераспознанные фильтры вернулись в строку. Вектор старой строки больше не подходит.
+                embedding = visionEmbedding = null;
+                degraded = true;
+            }
+        }
+
         var useText = resolved.Text.Length > 0 && (request.Mode != SearchMode.Semantic || embedding is null);
 
         var mode = (embedding, useText) switch
@@ -98,11 +121,17 @@ internal sealed class SearchQueryHandler(
 
         var limit = Math.Clamp(request.Limit, 1, Math.Max(1, query.MaxLimit));
         var offset = Math.Max(0, request.Offset);
+        // Закреплённая задача занимает одно место на первой странице. Исключаем её из выборки
+        // до LIMIT на всех страницах, иначе она может повториться и исказить Total.
+        var indexLimit = direct is not null && offset == 0 ? limit - 1 : limit;
+        var indexOffset = direct is not null && offset > 0 ? offset - 1 : offset;
 
-        // Вторая ступень работает только по первой странице: переупорядочивать окно, которое человек
-        // уже пролистал, незачем, а тянуть ради этого лишние кандидаты — значит платить за каждую пару.
-        var rerankWindow = request.Rerank && options.RerankEnabled && reranker.IsConfigured && offset == 0 && resolved.Text.Length > 0;
-        var candidates = rerankWindow ? Math.Max(options.Rerank.TopN, limit) : limit;
+        // Если окно реранкера шире страницы, следующая страница может начинаться внутри него.
+        // Восстанавливаем тот же порядок, иначе продвинутая на первую страницу задача повторится.
+        var windowSize = Math.Max(options.Rerank.TopN, direct is null ? limit : limit - 1);
+        var rerankWindow = request.Rerank && options.RerankEnabled && reranker.IsConfigured
+            && indexOffset < windowSize && indexLimit > 0 && resolved.Text.Length > 0;
+        var candidates = rerankWindow ? Math.Max(windowSize, indexOffset + indexLimit) : indexLimit;
 
         var criteria = new SearchCriteria(
             Query: resolved.Text,
@@ -115,13 +144,14 @@ internal sealed class SearchQueryHandler(
             TextTopN: query.TextTopN,
             RrfK: query.RrfK,
             Limit: candidates,
-            Offset: offset,
+            Offset: rerankWindow ? 0 : indexOffset,
             AssigneeId: resolved.AssigneeId,
             StatusIds: resolved.StatusIds,
             OverdueOnly: intent.Overdue,
             UpdatedSince: resolved.UpdatedSince,
             VisionQueryEmbedding: visionEmbedding,
-            VisibleBoardIds: visible);
+            VisibleBoardIds: visible,
+            ExcludedTaskId: direct?.SourceId);
 
         var page = await index.SearchAsync(criteria, cancellationToken);
 
@@ -129,10 +159,9 @@ internal sealed class SearchQueryHandler(
         var reranked = false;
         if (rerankWindow)
         {
-            (hits, reranked) = await RerankAsync(resolved.Text, hits, cancellationToken);
-            // Окно кандидатов шире страницы, и обрезать его нужно в любом случае — в том числе когда
-            // модель промолчала: человек просил страницу, а не два десятка результатов.
-            hits = hits.Take(limit).ToArray();
+            var window = hits.Take(windowSize).ToArray();
+            (hits, reranked) = await RerankAsync(resolved.Text, window, cancellationToken);
+            hits = hits.Concat(page.Items.Skip(windowSize)).Skip(indexOffset).Take(indexLimit).ToArray();
         }
 
         var items = hits.Select(ToItem).ToList();
@@ -140,10 +169,9 @@ internal sealed class SearchQueryHandler(
 
         if (direct is not null)
         {
-            // Та же задача могла найтись и текстом — оставляем её один раз и первой.
-            var duplicates = items.RemoveAll(item => item.SourceType == SearchSourceType.Task && item.SourceId == direct.SourceId);
-            items.Insert(0, direct);
-            total += duplicates > 0 ? 0 : 1;
+            if (offset == 0)
+                items.Insert(0, direct);
+            total++;
         }
 
         return Respond(items, total, degraded, mode, intent, resolved, direct, started, reranked);
@@ -254,13 +282,13 @@ internal sealed class SearchQueryHandler(
     /// Нераспознанное возвращается в текст запроса — опечатка в фильтре не должна обнулять выдачу.
     /// </summary>
     private async Task<ResolvedIntent> ResolveAsync(
-        SearchIntent intent, User actor, SearchQuery request, IReadOnlyCollection<Guid>? visible, CancellationToken cancellationToken)
+        SearchIntent intent, User actor, SearchQuery request, IReadOnlyCollection<Guid>? visible, TaskItem? task, CancellationToken cancellationToken)
     {
         var text = intent.Text;
         Guid? assigneeId = intent.Mine ? actor.Id : null;
         var boardId = request.BoardId;
+        var matchedBoardKey = false;
         IReadOnlyCollection<Guid> statusIds = [];
-        TaskItem? task = null;
 
         // Проекты со статусами нужны трём разным веткам ниже, а запрос один и тот же: их единицы,
         // но дёргать его трижды незачем — и незачем вовсе, когда ни одна ветка не сработала.
@@ -277,16 +305,6 @@ internal sealed class SearchQueryHandler(
                 assigneeId = user.Id;
         }
 
-        if (intent.TaskCode is { } code)
-        {
-            // Код задачи скрытого проекта — как несуществующий: остаётся текстом запроса.
-            task = await tasks.GetByCodeAsync(code, cancellationToken);
-            if (task is not null && visible is not null && !visible.Contains(task.BoardId))
-                task = null;
-            if (task is null)
-                text = Append(text, code);
-        }
-
         if (intent.BoardKey is not null || intent.StatusName is not null)
         {
             var all = await BoardsAsync();
@@ -296,10 +314,14 @@ internal sealed class SearchQueryHandler(
                 var board = all.FirstOrDefault(b => string.Equals(b.Key, key, StringComparison.OrdinalIgnoreCase))
                     ?? all.FirstOrDefault(b => b.Name.StartsWith(key, StringComparison.OrdinalIgnoreCase));
 
-                if (board is null)
+                // Выбранный в форме проект нельзя сменить словами в названии задачи.
+                if (board is null || boardId is not null && boardId != board.Id)
                     text = Append(text, key);
                 else
+                {
                     boardId = board.Id;
+                    matchedBoardKey = true;
+                }
             }
 
             if (intent.StatusName is { } statusName)
@@ -318,6 +340,16 @@ internal sealed class SearchQueryHandler(
             }
         }
 
+        if (intent.TaskCode is { } code)
+        {
+            // Прямое попадание не должно обходить ни видимость, ни фильтр проекта.
+            if (task is not null && (visible is not null && !visible.Contains(task.BoardId)
+                || boardId is not null && boardId != task.BoardId))
+                task = null;
+            if (task is null)
+                text = Append(text, code);
+        }
+
         // Прямое попадание по коду минует индекс, а значит и флаг закрытости из чанка: финальность
         // статуса читается здесь, иначе закрытая задача приезжала бы в выдачу без пометки «архив».
         var taskIsClosed = task is not null && await IsFinalAsync(task, BoardsAsync);
@@ -332,6 +364,7 @@ internal sealed class SearchQueryHandler(
             text.Trim(),
             types,
             boardId,
+            matchedBoardKey,
             assigneeId,
             statusIds,
             intent.Period is { } period ? DateTime.UtcNow - period : null,
@@ -368,7 +401,7 @@ internal sealed class SearchQueryHandler(
         if (intent.Overdue)
             labels.Add("просроченные");
 
-        if (intent.BoardKey is { } key && resolved.BoardId is not null)
+        if (intent.BoardKey is { } key && resolved.MatchedBoardKey)
             labels.Add("проект " + key.ToUpperInvariant());
 
         if (intent.StatusName is { } status && resolved.StatusIds.Count > 0)
@@ -411,6 +444,7 @@ internal sealed class SearchQueryHandler(
         string Text,
         IReadOnlyCollection<SearchSourceType> Types,
         Guid? BoardId,
+        bool MatchedBoardKey,
         Guid? AssigneeId,
         IReadOnlyCollection<Guid> StatusIds,
         DateTime? UpdatedSince,

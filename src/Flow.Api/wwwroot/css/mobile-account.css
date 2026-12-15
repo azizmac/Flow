@@ -1,0 +1,267 @@
+/* У профиля настоящая ссылка на всю строку. У роли и меню свои цели нажатия. */
+.directory .user-row { position: relative; }
+.directory .user-cell-name::after { content: ""; position: absolute; inset: 0; }
+.directory .user-access { display: contents; }
+.directory .status-pill { justify-self: start; }
+.directory .user-role:has(.role-pick), .directory .user-actions { position: relative; justify-self: start; }
+.directory-person, .settings-desktop-note, .person-photo-action, .results-toggle { display: none; }
+
+@media (max-width: 820px) {
+    :is(.directory, .person, .settings, .results) {
+        --account-muted: #a6c1b6;
+        --account-line: rgba(222, 246, 233, .12);
+        background: #102e26;
+        padding: 0 16px 16px;
+        gap: 12px;
+        overflow-wrap: anywhere;
+        scrollbar-gutter: auto;
+    }
+    :is(.directory-head, .person-head, .settings-head, .results-head).topbar {
+        min-height: 56px;
+        padding: 8px 16px;
+        background: #102e26;
+        border: 0;
+        gap: 8px;
+    }
+    :is(.directory-head, .results-head).topbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    :is(.directory-head, .results-head) .topbar-right { display: contents; }
+    :is(.directory-head, .results-head) .search {
+        grid-area: 2 / 1 / 3 / -1;
+        width: 100%;
+        height: 44px;
+        padding-inline: 12px;
+        color: #a6c1b6;
+        background: rgba(237, 255, 247, .04);
+    }
+    :is(.directory-head, .results-head) .search input { font-size: 16px; }
+    :is(.directory-head, .results-head) .search input::placeholder { color: #a6c1b6; }
+    :is(.directory-head, .results-head) .search-clear { width: 32px; height: 32px; margin-right: -6px; }
+    :is(.directory, .person, .settings, .results) :is(.panel, .panel-rows) {
+        flex: none;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        overflow: visible;
+    }
+    :is(.directory, .person, .settings, .results) .empty { padding: 28px 8px; line-height: 1.5; }
+    :is(.directory, .person, .settings, .results) :is(.hint, .empty, .meta-line:not(.warn), .tab .n) {
+        color: var(--account-muted);
+        font-size: 13px;
+    }
+    :is(.person, .directory, .settings) .tabs {
+        padding: 0;
+        gap: 4px;
+        border-bottom: 1px solid var(--account-line);
+        overflow: visible;
+        flex-wrap: wrap;
+    }
+    :is(.person, .directory, .settings) .tab {
+        flex: auto;
+        justify-content: center;
+        padding: 0 6px;
+        min-height: 44px;
+        color: var(--account-muted);
+    }
+    :is(.person, .directory, .settings) .tab.on { color: #fff; }
+    :is(.person, .directory, .settings) :is(.role-chip, .me-chip, .role-pick, .status-pill) {
+        font: var(--fw-medium) 12px/16px var(--font-text);
+        letter-spacing: normal;
+        text-transform: none;
+        white-space: normal;
+        padding: 4px 8px;
+        max-width: 100%;
+    }
+    :is(.person, .directory) .role-chip { margin-left: 0; }
+    :is(.person, .directory) :is(.role-chip, .role-pick):is(.owner, .admin, .reader) {
+        color: #d6e5df;
+        background: rgba(255,255,255,.09);
+    }
+    :is(.directory, .person, .settings) .ds-btn, .directory-head .ds-btn {
+        min-height: 40px;
+        max-width: 100%;
+        padding-inline: 12px;
+        border-radius: var(--r-md);
+        white-space: normal;
+        font-size: 13px;
+        line-height: 1.25;
+    }
+    :is(.directory, .person, .settings) :is(.ds-field-row .mud-input, input.mud-input-root, textarea) { font-size: 16px; }
+    :is(.directory, .settings) .row-actions { opacity: 1; flex-wrap: wrap; max-width: 100%; gap: 4px 12px; }
+    :is(.directory, .person-head, .person, .settings) .ds-iconbtn {
+        min-height: 36px;
+        min-width: 36px;
+        color: #c3d6cf;
+    }
+    /* DsIconButton задаёт размеры и цвет меню в style. Для действий в строках
+       используем те же подписи, что у их title и aria-label. */
+    :is(.directory .user-actions, .person-head, .person .link-list) .ds-iconbtn { color: #c3d6cf !important; }
+    :is(.directory .row-actions, .settings .row-actions, .settings .git-conn, .person .link-list) .ds-iconbtn {
+        width: auto !important;
+        max-width: 100%;
+        border-radius: 6px;
+        gap: 4px;
+    }
+    :is(.directory .row-actions, .settings .row-actions, .settings .git-conn, .person .link-list) .ds-iconbtn::after {
+        content: attr(title);
+        font: var(--fw-medium) 12px/1.3 var(--font-text);
+        white-space: normal;
+        text-transform: none;
+    }
+
+    /* Люди. Один скроллер для вкладок, групп и всего списка. */
+    .content.no-scroll.directory { overflow: auto; gap: 0; }
+    .directory .filter-row { gap: 8px; }
+    .directory .tabs { width: 100%; }
+    .directory .directory-total, .directory-head.groups-open .search, .directory .list-head { display: none; }
+    .directory-person, .settings-desktop-note { display: inline; }
+    .directory .user-row {
+        grid-template-columns: 32px minmax(0, 1fr) 40px;
+        gap: 4px 8px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--account-line);
+    }
+    .directory .user-row .user-actions { grid-area: 1 / 3; justify-self: end; }
+    .directory .user-actions .ds-iconbtn { min-width: 40px; min-height: 40px; }
+    .directory .user-name { font-size: 16px; white-space: normal; }
+    .directory .user-un { color: var(--account-muted); font-weight: var(--fw-medium); font-size: 13px; }
+    .directory .user-row :is(.user-job:not(.no-job), .user-mail) {
+        display: block;
+        grid-column: 2 / -1;
+        white-space: normal;
+        font-size: 13px;
+    }
+    .directory .user-row .no-job { display: none; }
+    .directory .user-access {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        grid-column: 2 / -1;
+        gap: 6px;
+        margin-top: 4px;
+    }
+    .directory .role-pick { min-height: 36px; }
+    .directory .status-pill { padding-inline: 0; background: none; }
+    .directory .groups-panel { padding: 12px 0 0; overflow: visible; }
+    .directory .gp-new, .settings .ps-new { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .directory .gp-head { flex-wrap: wrap; gap: 4px 8px; }
+    .directory .gp-member { max-width: 100%; }
+    .directory .gp-x { min-width: 32px; min-height: 32px; color: var(--account-muted); }
+    .directory .gp-group + .gp-group { margin-top: 0; }
+
+    /* Профиль. Статус можно менять и через меню. */
+    .person-head .topbar-right { flex: none; }
+    .person-head .topbar-crumbs span, .person-head .topbar-right > .ds-btn { display: none; }
+    .person-head .topbar-back { padding-block: 12px; color: #c3d6cf; }
+    .person-head .topbar-left { gap: 4px; }
+    .person-head .icon-lnk, :is(.person, .settings) .icon-lnk { min-height: 40px; white-space: normal; }
+    .person .profile-head { flex-wrap: nowrap; gap: 12px; align-items: flex-start; padding: 12px 0 0; }
+    .person .profile-name { flex-basis: 100%; font-size: 20px; font-weight: var(--fw-bold); }
+    .person .profile-name-row { gap: 6px; }
+    .person .me-chip { margin: 0; }
+    .person .profile-sub { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .person .profile-sub .code { white-space: normal; }
+    .person .profile-sub .dot { display: none; }
+    .person .avatar-edit { display: flex; flex-direction: column; align-items: center; }
+    .person .person-photo-action { display: inline-flex; align-items: center; min-height: 36px; font-size: 12px; color: #c3d6cf; }
+    .person .avatar-edit-remove { position: static; width: auto; height: auto; opacity: 1; border: 0; background: none; }
+    .person .avatar-edit-remove .ds-icon { display: none; }
+    .person .profile-grid, .settings .settings-body { padding: 0; gap: 12px; }
+    .person .personal-data .card-head { display: contents; }
+    .person .personal-actions { order: 1; justify-content: flex-end; }
+    .person .personal-actions .hint { display: none; }
+    .person .link-list .link-row { flex-wrap: wrap; gap: 4px 16px; }
+    .person .link-url { flex: 1 1 100%; white-space: normal; font-size: 14px; }
+    .person .link-type { color: var(--account-muted); text-transform: none; font-size: 13px; }
+    .person .panel { margin: 0; }
+    .person .list-head, .person .task-row > :last-child { display: none; }
+    .person .task-row.list-cols {
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding: 12px 0;
+        gap: 8px;
+    }
+    .person .task-row > :nth-child(3) { display: block; grid-column: 1 / -1; }
+    .person .task-row .task-date { display: block; grid-area: 1 / 2; }
+    .person .task-cell-title { grid-column: 1 / -1; }
+    .person .task-title { white-space: normal; font-size: 16px; }
+    .person .task-desc, .person .task-date, .person .task-row .code { color: var(--account-muted); white-space: normal; }
+
+    /* Настройки и формы профиля. */
+    :is(.settings, .person) .side-card {
+        padding: 16px;
+        gap: 12px;
+        background: #163a30;
+        border-color: var(--account-line);
+        overflow-wrap: anywhere;
+    }
+    :is(.settings, .person) .card-head { flex-wrap: wrap; gap: 8px; }
+    :is(.settings, .person) .section-title { font-size: 16px; font-weight: var(--fw-semibold); }
+    :is(.settings, .person) .seg { width: 100%; }
+    :is(.settings, .person, .results) .seg-btn {
+        flex: auto;
+        min-height: 38px;
+        justify-content: center;
+        padding: 6px 8px;
+        font-size: 13px;
+        white-space: normal;
+    }
+    :is(.settings, .person, .results) .seg-btn.on { background: var(--accent-soft); color: var(--accent); }
+    :is(.settings, .person) .meta-v { flex-wrap: wrap; }
+    .settings .settings-sidebar { order: 1; }
+    .settings .settings-body .meta-grid { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: 12px; }
+    .settings .settings-body .mono { white-space: normal; }
+    .settings .ps-hint { margin: 0; }
+    .settings .ps-card .ps-matrix :is(th:first-child, .ps-perm) { min-width: 120px; max-width: 35vw; }
+    .settings .ps-matrix .ps-col { min-width: 126px; max-width: 160px; }
+    .settings .ps-matrix :is(th, td) { padding: 8px 6px; white-space: normal; }
+    .settings .ps-actions { flex-direction: column; align-items: flex-start; margin: 4px 0 0; }
+    .settings .ps-base { color: var(--account-muted); }
+    .settings .git-conn { padding: 12px 0 0; border-width: 1px 0 0; border-radius: 0; background: none; }
+    .settings .git-check { margin: 0; }
+    .settings .git-repos tr { display: grid; grid-template-columns: minmax(0, 1fr); padding: 8px 0; border-bottom: 1px solid var(--account-line); }
+    .settings .git-repos tr td { padding: 2px 0; border: 0; }
+
+    /* Поиск. Область поиска и проект доступны в раскрывающемся блоке. */
+    .results-toggle {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 0 8px;
+        min-height: 40px;
+        font: var(--fw-semibold) 14px var(--font-display);
+        color: #c3d6cf;
+        background: none;
+        border: 0;
+        cursor: pointer;
+    }
+    .results-toggle[aria-expanded=true] .ds-icon { transform: rotate(180deg); }
+    .results-toggle span { color: var(--accent); }
+    .results .results-filters:not(.open) { display: none; }
+    .results .filter-row { gap: 8px; }
+    .results .results-filters { padding-bottom: 12px; border-bottom: 1px solid var(--account-line); }
+    .results .results-filters :is(.seg, .filter-row) { width: 100%; }
+    .results .results-filters .mud-menu { flex: 1 1 100%; min-width: 0; }
+    .results .status-sel { width: 100%; min-height: 40px; }
+    .results .status-sel .lbl { white-space: normal; font-size: 13px; }
+    .results .status-sel .ds-icon:last-child { margin-left: auto; }
+    .results .sr-row { grid-template-columns: 24px minmax(0, 1fr); gap: 8px; padding: 12px 0; }
+    .results .sr-type { width: 24px; height: 24px; color: #c3d6cf; }
+    .results .sr-title { flex-wrap: wrap; gap: 4px 8px; }
+    .results .sr-name { font-size: 16px; flex-basis: 100%; white-space: normal; }
+    .results .sr-date { grid-column: 2; }
+    .results .sr-date, .results .sr-kind { font-size: 12px; color: var(--account-muted); }
+    .results .sr-snippet { font-size: 14px; -webkit-line-clamp: 3; }
+}
+
+@media (max-width: 540px) {
+    .settings .settings-tabs { border: 0; gap: 4px; }
+    .settings .settings-tabs .tab { font-size: 13px; padding-inline: 8px; border-radius: 8px; }
+    .settings .settings-tabs .tab.on { background: var(--accent-soft); color: var(--accent); }
+    .settings .settings-tabs .tab::after { display: none; }
+    .settings .seg:not(.settings-sizes, .settings-sidebar .seg) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
