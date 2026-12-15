@@ -9,7 +9,13 @@ public interface IFlowAgentClient
 /// <summary>Готовый вопрос и выбранный проектом профиль. Файловая система модели недоступна.</summary>
 public sealed record FlowAgentRequest(
     string Question,
-    Flow.Domain.Entities.AgentMode Mode);
+    Flow.Domain.Entities.AgentMode Mode,
+    string? Model = null,
+    string? Variant = null)
+{
+    public FlowAgentRequest(string question, Flow.Domain.Entities.AgentProfile profile)
+        : this(question, profile.Mode, profile.Model, profile.Variant) { }
+}
 
 /// <param name="SessionId">Идентификатор сессии OpenCode, в которой был обработан вопрос.</param>
 /// <param name="Text">Финальный текстовый ответ агента.</param>

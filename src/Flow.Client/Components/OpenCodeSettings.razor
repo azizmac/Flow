@@ -1,0 +1,80 @@
+@inject IFlowApi Api
+@inject ProjectAccessState Access
+@inject NavigationManager Nav
+
+<section class="side-card" aria-labelledby="opencode-title">
+    <div>
+        <h3 id="opencode-title" class="section-title">OpenCode</h3>
+        <div class="hint">Настройки действуют для всех участников выбранного проекта.</div>
+    </div>
+    @if (_error is not null)
+    {
+        <div role="alert">@_error</div>
+        <div><DsButton Variant="secondary" Size="sm" OnClick="LoadBoards">Повторить</DsButton></div>
+    }
+    else if (_boards is null)
+    {
+        <div class="meta-line" role="status">Загрузка проектов…</div>
+    }
+    else if (_boards.Count == 0)
+    {
+        <div class="hint">Нет доступных проектов.</div>
+    }
+    else
+    {
+        var selectedId = SelectedId;
+        <DsSelect T="Guid" Label="Проект" Value="selectedId" ValueChanged="ChooseBoard"
+                  ToStringFunc="BoardName" Placeholder="Выберите проект" Disabled="_saving">
+            @foreach (var board in _boards)
+            {
+                <MudSelectItem T="Guid" Value="board.Id">@board.Key · @board.Name</MudSelectItem>
+            }
+        </DsSelect>
+        @if (selectedId == Guid.Empty)
+        {
+            <div role="alert">Проект недоступен. Выберите другой проект.</div>
+        }
+        else
+        {
+            @* При смене проекта незавершённые запросы и правки остаются в старом экземпляре. *@
+            var canManage = CanManage(selectedId);
+            <OpenCodeProjectSettings @key="(selectedId, canManage)" BoardId="selectedId" CanManage="canManage"
+                                     SavingChanged="@(saving => _saving = saving)" />
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? BoardId { get; set; }
+
+    private IReadOnlyList<BoardResponse>? _boards;
+    private string? _error;
+    private bool _saving;
+
+    private Guid SelectedId => _boards?.FirstOrDefault(b => BoardId is null || b.Id == BoardId)?.Id ?? Guid.Empty;
+
+    private bool CanManage(Guid id) => Permissions.CanManageGit(Access.For(id));
+    private string? BoardName(Guid id) => _boards?.FirstOrDefault(b => b.Id == id)?.Name;
+
+    protected override Task OnInitializedAsync() => LoadBoards();
+
+    private async Task LoadBoards()
+    {
+        _error = null;
+        var result = await Api.GetBoards();
+        if (!result.Ok)
+        {
+            _error = result.Error ?? "Не удалось загрузить проекты.";
+            return;
+        }
+
+        await Access.EnsureLoadedAsync(force: true);
+        _boards = result.Value!.OrderByDescending(b => CanManage(b.Id)).ThenBy(b => b.Name).ToList();
+    }
+
+    private void ChooseBoard(Guid id)
+    {
+        if (!_saving && id != SelectedId)
+            Nav.NavigateTo(Nav.GetUriWithQueryParameter("boardId", id), replace: true);
+    }
+}

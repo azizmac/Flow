@@ -44,6 +44,10 @@ public sealed partial class Board
     public BoardVisibility Visibility { get; private set; }
 
     public AgentMode AgentMode { get; private set; } = AgentMode.Local;
+    public string? AgentModel { get; private set; }
+    public string? AgentVariant { get; private set; }
+
+    public AgentProfile GetAgentProfile() => new(AgentMode, AgentModel, AgentVariant);
 
     public IReadOnlyCollection<Status> Statuses => _statuses;
 
@@ -136,14 +140,17 @@ public sealed partial class Board
 
     public void Rename(string name) => Name = ValidateName(name);
 
-    public bool SetAgentMode(AgentMode mode)
+    public bool SetAgentMode(AgentMode mode) => SetAgentProfile(new AgentProfile(mode));
+
+    public bool SetAgentProfile(AgentProfile profile)
     {
-        if (!Enum.IsDefined(mode))
-            throw new ArgumentException("Неизвестный режим OpenCode.", nameof(mode));
-        if (AgentMode == mode)
+        profile.Validate();
+        if (profile == GetAgentProfile())
             return false;
 
-        AgentMode = mode;
+        AgentMode = profile.Mode;
+        AgentModel = profile.Model;
+        AgentVariant = profile.Variant;
         return true;
     }
 

@@ -19,7 +19,11 @@ internal sealed class SpecHandler(AiAccess access, ISpecStore store, IAiDraftPro
     IRequestHandler<DecomposeAiSpec, AiPlanResponse>
 {
     private sealed record Draft(Guid Id, AiPartition Owner, Guid? ParentId, AgentMode Mode, string Model,
-        int Iteration, string Markdown, List<AiExcerpt> Excerpts, string[] Remarks);
+        int Iteration, string Markdown, List<AiExcerpt> Excerpts, string[] Remarks,
+        string? SelectedModel = null, string? Variant = null)
+    {
+        internal AgentProfile Profile => new(Mode, SelectedModel, Variant);
+    }
 
     private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -61,14 +65,16 @@ internal sealed class SpecHandler(AiAccess access, ISpecStore store, IAiDraftPro
     private async Task<(Board Board, string Model)> GenerationAsync(AiPartition owner, ExpectedMode? expected,
         CancellationToken token)
     {
-        var mode = await access.CheckAsync(owner, null, token);
-        AgentRequestGuard.CheckMode(mode, expected);
+        var profile = await access.CheckAsync(owner, null, token);
+        AgentRequestGuard.CheckMode(profile.Mode, expected);
         var board = await boards.GetByIdAsync(owner.BoardId, token) ?? throw new ProjectNotFoundException();
-        if (board.AgentMode != mode) throw new AiSpecConflictException();
-        if (mode == AgentMode.Subscription && board.Visibility != BoardVisibility.Open)
+        if (board.GetAgentProfile() != profile) throw new AiSpecConflictException();
+        if (profile.Mode == AgentMode.Subscription && board.Visibility != BoardVisibility.Open)
             throw new InvalidOperationException("Для ТЗ закрытого проекта выберите локальную модель.");
-        var model = mode == AgentMode.Local ? models.LocalModel : models.SubscriptionModel;
-        return (board, model ?? throw new InvalidOperationException("Модель проекта недоступна."));
+        var configured = profile.Mode == AgentMode.Local ? models.LocalModel : models.SubscriptionModel;
+        if (configured is null) throw new InvalidOperationException("Модель проекта недоступна.");
+        var model = profile.Model ?? configured;
+        return (board, profile.Variant is null ? model : $"{model} [{profile.Variant}]");
     }
 
     private async Task CheckInputAsync(AiSpec spec, AgentMode mode, CancellationToken token)
@@ -79,10 +85,10 @@ internal sealed class SpecHandler(AiAccess access, ISpecStore store, IAiDraftPro
     }
 
     // Подготовка снимка может занять время. Сверяем границу передачи заново перед сетью и выдачей.
-    private async Task CheckModeAsync(AiPartition owner, AgentMode mode, CancellationToken token)
+    private async Task CheckProfileAsync(AiPartition owner, AgentProfile profile, CancellationToken token)
     {
-        if (await access.CheckAsync(owner, null, token) != mode ||
-            mode == AgentMode.Subscription && !await store.AllowsSubscriptionAsync(owner.BoardId, token))
+        if (await access.CheckAsync(owner, null, token) != profile ||
+            profile.Mode == AgentMode.Subscription && !await store.AllowsSubscriptionAsync(owner.BoardId, token))
             throw new AiSpecConflictException("Настройки проекта изменились. Обновите страницу.");
     }
 
@@ -95,7 +101,8 @@ internal sealed class SpecHandler(AiAccess access, ISpecStore store, IAiDraftPro
             throw new ArgumentException("Опишите задачу в пределах 4000 символов.");
 
         var previous = request.DraftToken is null ? null : Open(request.DraftToken, owner);
-        if (previous != null && (previous.Mode != board.AgentMode || previous.ParentId != request.ParentId))
+        var profile = board.GetAgentProfile();
+        if (previous != null && (previous.Profile != profile || previous.ParentId != request.ParentId))
             throw new AiSpecConflictException();
         if (previous?.Iteration >= 3)
             throw new InvalidOperationException("Достигнут предел в три уточнения. Сохраните версию.");
@@ -114,14 +121,14 @@ internal sealed class SpecHandler(AiAccess access, ISpecStore store, IAiDraftPro
         var sources = excerpts.Select(x => x.Source).ToArray();
         var facts = local ? (await memory.MemoryAsync(owner, null, null, token)).Select(f => f.Content).ToArray() : [];
         await knowledge.CheckAsync(board.Id, sources, token);
-        await CheckModeAsync(owner, board.AgentMode, token);
-        var (markdown, remarks) = await generator.DraftAsync(board.AgentMode, request.Question,
+        await CheckProfileAsync(owner, profile, token);
+        var (markdown, remarks) = await generator.DraftAsync(profile, request.Question,
             previous?.Markdown ?? parent?.Markdown, excerpts, facts, token);
-        await CheckModeAsync(owner, board.AgentMode, token);
+        await CheckProfileAsync(owner, profile, token);
         await knowledge.CheckAsync(board.Id, sources, token);
 
         var draft = new Draft(Guid.NewGuid(), owner, parent?.Id, board.AgentMode, model,
-            (previous?.Iteration ?? -1) + 1, markdown, excerpts, remarks);
+            (previous?.Iteration ?? -1) + 1, markdown, excerpts, remarks, profile.Model, profile.Variant);
         return new AiDraftResponse(markdown, sources, remarks, draft.Iteration, protector.Protect(JsonSerializer.Serialize(draft, Compact)));
     }
 
@@ -133,7 +140,7 @@ internal sealed class SpecHandler(AiAccess access, ISpecStore store, IAiDraftPro
         await work.InTransactionAsync(async () =>
         {
             await store.LockBoardAsync(owner.BoardId, token);
-            await CheckModeAsync(owner, draft.Mode, token);
+            await CheckProfileAsync(owner, draft.Profile, token);
             saved = await store.FindAsync(owner, draft.Id, token);
             if (saved != null) return;
             var parent = draft.ParentId is { } id ? await GetAsync(owner, id, token) : null;
@@ -154,13 +161,14 @@ internal sealed class SpecHandler(AiAccess access, ISpecStore store, IAiDraftPro
         var (board, model) = await GenerationAsync(owner, command.Request.ExpectedMode, token);
         var spec = await GetAsync(owner, command.SpecId, token);
         await CheckInputAsync(spec, board.AgentMode, token);
-        await CheckModeAsync(owner, board.AgentMode, token);
-        var items = await generator.PlanAsync(board.AgentMode, board, spec.Markdown, token);
+        var profile = board.GetAgentProfile();
+        await CheckProfileAsync(owner, profile, token);
+        var items = await generator.PlanAsync(board, spec.Markdown, token);
         var plan = AiPlan.Review(spec.Id, JsonSerializer.Serialize(items), model, SpecGenerator.PlanTemplate);
         await work.InTransactionAsync(async () =>
         {
             await store.LockBoardAsync(owner.BoardId, token);
-            await CheckModeAsync(owner, board.AgentMode, token);
+            await CheckProfileAsync(owner, profile, token);
             if (!await store.IsLatestAsync(spec, token)) throw new AiSpecConflictException();
             await CheckInputAsync(spec, board.AgentMode, token);
             (await store.PreviewAsync(spec.Id, token))?.Supersede();

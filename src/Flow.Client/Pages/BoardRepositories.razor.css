@@ -7,8 +7,6 @@
 .repo-section-title h3 { margin: 0; color: #fff; font: var(--fw-bold) 15px var(--font-display); }
 .repo-create { flex: none; padding: 22px 24px; gap: 23px; }
 .repo-agent { gap: 12px; overflow-wrap: anywhere; }
-.repo-agent .hint, .agent-warning { font: var(--fw-medium) 13px/1.5 var(--font-text); }
-.agent-warning { color: var(--accent); }
 .repo-create-grid { display: grid; grid-template-columns: 170px minmax(0, 1fr) 145px; gap: 20px; align-items: end; }
 .repo-create-grid ::deep .repo-name { grid-column: 2 / 4; }
 .repo-create-grid ::deep .repo-url { grid-column: 1 / 3; }

@@ -1,0 +1,15 @@
+.notice {
+    color: var(--accent);
+    font: var(--fw-medium) 13px/1.5 var(--font-text);
+    overflow-wrap: anywhere;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+@media (max-width: 820px) {
+    .actions ::deep .ds-btn { min-height: 44px; }
+}

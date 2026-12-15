@@ -31,6 +31,8 @@ public sealed class BoardConfiguration : IEntityTypeConfiguration<Board>
         builder.Property(b => b.Visibility).IsRequired();
 
         builder.Property(b => b.AgentMode).IsRequired().HasDefaultValue(AgentMode.Local);
+        builder.Property(b => b.AgentModel).HasMaxLength(AgentProfile.ModelMaxLength);
+        builder.Property(b => b.AgentVariant).HasMaxLength(AgentProfile.VariantMaxLength);
 
         builder.Navigation(b => b.Statuses).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(b => b.Tasks).UsePropertyAccessMode(PropertyAccessMode.Field);

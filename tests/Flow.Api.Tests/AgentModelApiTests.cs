@@ -182,6 +182,31 @@ public sealed class AgentModelApiTests(ApiFixture api)
             Assert.Equal(HttpStatusCode.Forbidden, change.StatusCode);
             using var otherBoard = await member.PostAsJsonAsync("/api/agents/test", subscribed);
             Assert.Equal(HttpStatusCode.Forbidden, otherBoard.StatusCode);
+
+            using var forbiddenModels = await member.GetAsync($"/api/agents/boards/{first.Id}/models");
+            Assert.Equal(HttpStatusCode.Forbidden, forbiddenModels.StatusCode);
+            Assert.Equal(0, server.CatalogReads);
+            var catalog = await owner.GetFromJsonAsync<AgentModelCatalogResponse>($"/api/agents/boards/{second.Id}/models");
+            Assert.False(catalog!.IsFallback);
+            var option = Assert.Single(catalog.Models);
+            Assert.Equal("cloud/other", option.Model);
+            Assert.Equal(["low", "high"], option.Variants);
+            var selection = new UpdateAgentSettingsRequest(AgentMode.Subscription, option.Model, "high");
+            using var selected = await owner.PutAsJsonAsync(settingsPath, selection);
+            selected.EnsureSuccessStatusCode();
+            using var unsupported = await owner.PutAsJsonAsync(settingsPath, selection with { Variant = "max" });
+            Assert.Equal(HttpStatusCode.BadRequest, unsupported.StatusCode);
+            Assert.Equal(saved! with { Model = "cloud/other", Variant = "high" },
+                await owner.GetFromJsonAsync<AgentSettingsResponse>(settingsPath));
+            Assert.Null((await owner.GetFromJsonAsync<AgentSettingsResponse>(Settings(first.Id)))!.Model);
+
+            using var customTest = await owner.PostAsJsonAsync("/api/agents/test", subscribed);
+            using var customReview = await owner.PostAsJsonAsync("/api/agents/task-requirements",
+                draft with { ExpectedMode = AgentMode.Subscription });
+            customTest.EnsureSuccessStatusCode();
+            customReview.EnsureSuccessStatusCode();
+            Assert.Equal(["cloud/other", "cloud/other"], server.Models.TakeLast(2));
+            Assert.Equal(["high", "high"], server.Variants.TakeLast(2));
         }
         finally
         {
@@ -194,6 +219,8 @@ public sealed class AgentModelApiTests(ApiFixture api)
     private sealed class OpenCodeServer : HttpMessageHandler
     {
         public List<string> Models { get; } = [];
+        public List<string?> Variants { get; } = [];
+        public int CatalogReads { get; private set; }
         public bool Reject { get; set; }
         public bool Empty { get; set; }
 
@@ -201,10 +228,19 @@ public sealed class AgentModelApiTests(ApiFixture api)
         {
             switch (request.RequestUri!.AbsolutePath)
             {
+                case "/api/model":
+                    CatalogReads++;
+                    var variants = new[] { new { id = "low" }, new { id = "high" } };
+                    return new HttpResponseMessage { Content = JsonContent.Create(new { data = new[]
+                    {
+                        new { providerID = "cloud", id = "other", enabled = true, status = "active", variants },
+                        new { providerID = "unconfigured", id = "other", enabled = true, status = "active", variants }
+                    } }) };
                 case "/api/session":
                     var body = await request.Content!.ReadFromJsonAsync<JsonElement>(token);
                     var model = body.GetProperty("model");
                     Models.Add($"{model.GetProperty("providerID")}/{model.GetProperty("id")}");
+                    Variants.Add(model.TryGetProperty("variant", out var variant) ? variant.GetString() : null);
                     Assert.Equal("plan", body.GetProperty("agent").GetString());
                     Assert.Equal("/workspaces", body.GetProperty("location").GetProperty("directory").GetString());
                     Assert.Equal(1, body.GetProperty("permissions").GetArrayLength());

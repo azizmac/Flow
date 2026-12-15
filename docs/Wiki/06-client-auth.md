@@ -36,7 +36,8 @@ csproj-комментарий фиксирует переезд: проект п
 | `UserPage.razor` | `/users/{Id:guid}` | Профиль: аватар, данные, роль, username/email, внешние ссылки, пароль; права — `Permissions`. |
 | `UserByUsernamePage.razor` | `/u/{Username}` | Короткий адрес упоминания `@username`: редирект на `/users/{id}`. |
 | `Search.razor` | `/search` | Выдача гибридного поиска: фильтры по типу/проекту, архив, пагинация; всё состояние в query-string (`q`, `type`, `board`, `archived`, `offset`), кнопка «Точнее» (реранкер). |
-| `Settings.razor` | `/settings` | «Настройки», вкладки `?tab=ui|search|integrations|about`: личные настройки, «Наборы прав» (Admin+), Git-интеграции (Admin+, `GitIntegrations`), диагностика поиска (Admin+/Owner), «О системе». |
+| `Settings.razor` | `/settings` | Интерфейс, OpenCode, диагностика поиска, интеграции и наборы прав (Admin+), сведения о системе. |
+| [OpenCodeSettings](../../src/Flow.Client/Components/OpenCodeSettings.razor) и [OpenCodeProjectSettings](../../src/Flow.Client/Components/OpenCodeProjectSettings.razor) | `/settings?tab=opencode&boardId={id}` | Настройка общая для проекта. Участники видят текущий выбор, для изменения режима, модели и уровня требуется `ManageGit`. При выборе уровня фиксируется модель. Ссылки из ТЗ, репозиториев и проверки агента сохраняют проект. |
 | `MilestonesPage.razor` | `/boards/{Id:guid}/milestones` | «Вехи» проекта: список, создание/правка (`MilestoneDialog`), общий доступ между проектами. |
 | `MilestonePage.razor` | `/milestones/{Id:guid}` | Веха: плитки прогресса (SP, задачи, прогноз), задачи по FQL `milestone = "…"`. |
 | `SprintReportPage.razor` | `/boards/{BoardId:guid}/sprints/{SprintId:guid}/report` | Отчёт спринта: плитки взято/сделано/не сделано, burndown (`BurndownChart`), таблица задач. |

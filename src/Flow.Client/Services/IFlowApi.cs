@@ -53,6 +53,7 @@ public interface IFlowApi
     // Локальные копии репозиториев и проверка агента.
     Task<ApiResult<bool>> SynchronizeGitRepository(Guid boardId, Guid repositoryId, CancellationToken ct = default);
     Task<ApiResult<AgentSettingsResponse>> GetAgentSettings(Guid boardId, CancellationToken ct = default);
+    Task<ApiResult<AgentModelCatalogResponse>> GetAgentModels(Guid boardId, CancellationToken ct = default);
     Task<ApiResult<AgentSettingsResponse>> UpdateAgentSettings(Guid boardId, UpdateAgentSettingsRequest request, CancellationToken ct = default);
     Task<ApiResult<AgentTestResponse>> AskAgent(AgentTestRequest request, CancellationToken ct = default);
     Task<ApiResult<TaskRequirementsResponse>> ReviewTaskRequirements(TaskRequirementsRequest request, CancellationToken ct = default);

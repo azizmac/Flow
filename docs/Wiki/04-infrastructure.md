@@ -222,12 +222,12 @@
 
 ## OpenCode
 
-`OpenCode/OpenCodeClient.cs` — `IFlowAgentClient`, HTTP-клиент к **V2 API OpenCode** (агент-сервис в стеке данных; см. `docs/OpenCode_setup.md` в репозитории). Это мост «Flow спрашивает у кодового агента»: используется фичами Application `Agents` (`AgentTestAskCommand`, `TaskRequirementsReviewCommand`).
+Проверено 15.12.2026 по [адаптеру](../../src/Flow.Infrastructure/OpenCode/OpenCodeClient.cs), [каталогу](../../src/Flow.Infrastructure/OpenCode/OpenCodeModelCatalog.cs) и [настройкам провайдеров](../../src/Flow.Infrastructure/OpenCode/OpenCodeOptions.cs).
 
-- Цикл вопроса: `POST api/session` (title, `model: {providerID, id}`, `location: {directory}`, `agent: "plan"`, permissions) → `POST api/session/{id}/prompt` → `POST api/session/{id}/wait` → `GET api/session/{id}/message?type=assistant&order=desc&limit=1`; ответ — склейка текстовых частей (`type == "text"`); пустой ответ — ошибка.
-- **Таймаут** — linked CTS `TimeoutSeconds` (default 1800); при отмене/таймауте — best-effort `POST …/interrupt` сессии, затем `TimeoutException`/прокид cancellation. Битый JSON — `HttpRequestException`.
-- **Права только на чтение** (`ReadOnlyPermissions`): базово `deny *` + `allow read .` / `glob *` / `grep *`; каждая `ReadOnlyDirectories` должна лежать **внутри** workspace-каталога (проверка префикса + запрет `..`, `*`, `?` в относительном пути) и получает `allow read {path}` + `allow read {path}/*`. Пустой список — ошибка («не заданы кодовые базы»), null — без явных правил.
-- `OpenCodeOptions` — секция `OpenCode`: `BaseUrl` (default `http://localhost:4096`), `Username`/`Password` (Basic-auth в заголовке HttpClient), `ProviderId` (`lmstudio`), `ModelId` (`qwen3.6-35b-a3b`), `TimeoutSeconds` (1800). Workspace-каталог приходит из `IRepositoryWorkspaceService` (те `.agent-analyses/{key}`, что OpenCode монтирует read-only как `/workspaces/...`).
+- Миграция [AddBoardAgentProfile](../../src/Flow.Infrastructure/Migrations/20261215200823_AddBoardAgentProfile.cs) добавляет в `Boards` два необязательных поля. `AgentModel` хранит `provider/id` (до 256 символов), `AgentVariant` хранит уровень (до 64). Существующие проекты продолжают использовать серверные значения своего режима.
+- `IAgentModelCatalog` читает `GET api/model` с фильтром `types=chat` и рабочим каталогом OpenCode. Доступны включённые модели со статусом active, beta или alpha у провайдеров из настроек Flow. При сбое или таймауте до 5 секунд возвращаются серверные значения без уровней и `isFallback=true`. Размер ответа ограничен 4 МиБ. Конфигурация доступа в DTO не попадает.
+- В `POST api/session` передаются `providerID`, `id` и, при выборе уровня, `variant`. До `prompt` клиент проверяет совпадение модели и уровня, агента `plan` и единственного правила запрета всех инструментов. Чтение файлов агенту не разрешено. Для анализа кода Flow сам формирует фрагменты из снимка. После `wait` клиент читает текст последнего ответа. При отмене или таймауте пытается выполнить `interrupt`.
+- Локальный провайдер по умолчанию - `lmstudio`. Другой задаётся через `CustomLocalProvider`. Для подписки нужны отдельный `SubscriptionProviderId` и `SubscriptionModelId`. Подробности и границы передачи данных приведены в [инструкции OpenCode](../OpenCode_setup.md).
 
 ## DI
 
@@ -238,7 +238,7 @@
 3. Git: `GitOptions` (секция `Scm`) singleton; `AddHttpClient("git", timeout 20с)`; `GitHubAppTokens` singleton; `IGitProviderClient` scoped; `GitWorker` — только при `Scm:WorkerEnabled`.
 4. Recurrence: `RecurrenceOptions` singleton; `RecurrenceWorker` — при `Recurrence:Enabled`.
 5. `RepositoryWorkspaceOptions` (секция `Repositories`) + singleton `IRepositoryWorkspaceService` (сервис stateless, живёт singleton'ом).
-6. OpenCode: `Configure<OpenCodeOptions>` (секция `OpenCode`) + singleton values + `AddHttpClient("flow-opencode")` (BaseAddress с хвостовым слэшем, Basic-auth) + scoped `IFlowAgentClient`.
+6. OpenCode использует `Configure<OpenCodeOptions>`, singleton `IAgentModels` и `IAgentModelCatalog`, HTTP-клиент `flow-opencode` с отключёнными перенаправлениями и cookies и scoped `IFlowAgentClient`.
 7. Вложения: `AttachmentOptions` + `S3Options` (секции `Attachments`/`S3`) + singleton `IAmazonS3` (ForcePathStyle, WHEN_REQUIRED) + scoped `IFileStorage → S3FileStorage`.
 8. В конце — `AddFlowSearch(configuration)`.
 
@@ -281,7 +281,7 @@
 | `Repositories/GitRepositoryWorkspaceService.cs` | git clone в иммутабельные ревизии + каталоги анализа |
 | `Repositories/RepositorySyncRecoveryService.cs` | FailSync прерванных на старте хоста |
 | `Recurrence/RecurrenceWorker.cs` | Генератор копий повторяющихся задач |
-| `OpenCode/OpenCodeClient.cs` | `IFlowAgentClient`: сессия → prompt → wait → ответ (read-only) |
+| `OpenCode/OpenCodeClient.cs` и `OpenCode/OpenCodeModelCatalog.cs` | `IFlowAgentClient` и `IAgentModelCatalog`, создание сессии и выбор модели |
 | `DependencyInjection/*.cs` | `AddFlowInfrastructure` + `AddFlowSearch` |
 
 ## Сводка

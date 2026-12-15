@@ -6,8 +6,9 @@ namespace Flow.Infrastructure.Persistence.Repositories;
 
 public sealed class BoardRepository(FlowDbContext db) : IBoardRepository
 {
-    public Task<AgentMode?> GetAgentModeAsync(Guid id, CancellationToken cancellationToken) =>
-        db.Boards.Where(b => b.Id == id).Select(b => (AgentMode?)b.AgentMode).SingleOrDefaultAsync(cancellationToken);
+    public Task<AgentProfile?> GetAgentProfileAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Boards.Where(b => b.Id == id).Select(b => new AgentProfile(b.AgentMode, b.AgentModel, b.AgentVariant))
+            .SingleOrDefaultAsync(cancellationToken);
 
     public Task<Board?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         db.Boards.Include(b => b.Statuses).Include(b => b.TaskTypes).Include(b => b.Transitions).Include(b => b.CustomFields).Include(b => b.Screens).Include(b => b.RepositoryBindings).AsSplitQuery().FirstOrDefaultAsync(b => b.Id == id, cancellationToken);

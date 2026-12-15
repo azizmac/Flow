@@ -88,6 +88,34 @@ public sealed class AiSpecApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Chat_Draft_And_Plan_Use_Project_Model_And_Changing_Variant_Invalidates_Draft()
+    {
+        var model = new Model();
+        await using var server = Server(model);
+        using var client = Client(server);
+        var profile = new AgentProfile(AgentMode.Subscription, "cloud/selected", "high");
+        var board = (await Project("AIMODEL", b => b.SetAgentProfile(profile))).Id;
+        await Post<AiChatResponse>(client, "/api/ai/chat",
+            new AiChatRequest(board, "Возврат", ExpectedMode: Expected.Subscription));
+        var draft = await Post<AiDraftResponse>(client, Specs,
+            new AiDraftRequest(board, "Возврат", ExpectedMode: Expected.Subscription));
+        var saved = await Post<AiSpecResponse>(client, Specs + "/save", new AiSaveRequest(board, draft.DraftToken));
+        await Post<AiPlanResponse>(client, $"{Specs}/{saved.Id}/decompose", new AiPlanRequest(board, Expected.Subscription));
+        Assert.Equal(3, model.Calls.Count);
+        Assert.All(model.Calls, call =>
+        {
+            Assert.Equal(profile.Model, call.Model);
+            Assert.Equal(profile.Variant, call.Variant);
+        });
+
+        var pending = await Post<AiDraftResponse>(client, Specs,
+            new AiDraftRequest(board, "Уточнить возврат", saved.Id, ExpectedMode: Expected.Subscription));
+        await Change(db => db.Boards.Single(b => b.Id == board).SetAgentProfile(profile with { Variant = "low" }));
+        using var stale = await client.PostAsJsonAsync(Specs + "/save", new AiSaveRequest(board, pending.DraftToken));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+    }
+
+    [Fact]
     public async Task Draft_Is_Private_And_Stateless_And_Refinement_Invalidates_Previous_Plan()
     {
         var model = new Model();

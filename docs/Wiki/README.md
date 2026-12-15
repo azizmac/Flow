@@ -22,7 +22,7 @@
 | 03 | `03-application.md` | `src/Flow.Application` | Фичи (MediatR), права, конвейер запроса, FQL, скрещенные правила |
 | 04 | `04-infrastructure.md` | `src/Flow.Infrastructure` | EF Core, схема БД, 41 миграция, репозитории, поиск (pgvector/RRF), S3, Git-воркеры |
 | 05 | `05-api.md` | `src/Flow.Api` | Хост: контроллеры, MCP-сервер, SmartScheme, Swagger, bootstrap, Dockerfile |
-| 06 | `06-client-auth.md` | `src/Flow.Client`, `src/Flow.Auth` | 18 страниц, ~110 компонентов, 25 сервисов, Markdown/редактор; Identity, OpenIddict, вход |
+| 06 | [06-client-auth.md](06-client-auth.md) | `src/Flow.Client`, `src/Flow.Auth` | Экраны, настройки OpenCode по проектам, Markdown, редактор, Identity и OpenIddict |
 | 07 | [07-ai-specs.md](07-ai-specs.md) | ТЗ в Flow | Источники знаний, OpenCode, версии, подтверждение и повтор операций |
 
 ## Карта системы одной строкой

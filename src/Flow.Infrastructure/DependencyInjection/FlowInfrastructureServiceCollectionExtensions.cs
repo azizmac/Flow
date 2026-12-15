@@ -110,6 +110,7 @@ public static class FlowInfrastructureServiceCollectionExtensions
         services.Configure<OpenCodeOptions>(configuration.GetSection(OpenCodeOptions.SectionName));
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<OpenCodeOptions>>().Value);
         services.AddSingleton<IAgentModels>(provider => provider.GetRequiredService<OpenCodeOptions>());
+        services.AddSingleton<IAgentModelCatalog, OpenCodeModelCatalog>();
 
         services.AddHttpClient(OpenCodeClient.HttpClientName, (provider, client) =>
         {
@@ -120,6 +121,10 @@ public static class FlowInfrastructureServiceCollectionExtensions
             var credentials = Convert.ToBase64String(
                 System.Text.Encoding.UTF8.GetBytes($"{options.Username}:{options.Password}"));
             client.DefaultRequestHeaders.Authorization = new("Basic", credentials);
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false
         });
 
         services.AddScoped<IFlowAgentClient, OpenCodeClient>();

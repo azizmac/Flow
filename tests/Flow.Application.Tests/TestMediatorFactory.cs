@@ -202,6 +202,8 @@ public static class TestMediatorFactory
         services.AddSingleton<IUnitOfWork>(unitOfWork);
         if (agentModels is not null)
             services.AddSingleton(agentModels);
+        if (agentModels is IAgentModelCatalog catalog)
+            services.AddSingleton(catalog);
         services.AddFlowApplication();
 
         var mediator = services.BuildServiceProvider().GetRequiredService<IMediator>();

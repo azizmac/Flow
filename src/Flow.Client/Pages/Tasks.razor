@@ -59,7 +59,7 @@
         }
         @if (CurrentBoard is { } currentBoard)
         {
-            <a class="ds-btn secondary sm tasks-desktop" href="@($"boards/{currentBoard.Id}/repositories")"><Icon Name="code" Size="16" />Репозитории и OpenCode</a>
+            <a class="ds-btn secondary sm tasks-desktop" href="@($"boards/{currentBoard.Id}/repositories")"><Icon Name="code" Size="16" />Репозитории</a>
         }
         @if (CanCreateTask)
         {
@@ -137,7 +137,7 @@
                                 <MudMenuItem Class="pop-item" OnClick="() => tool.Run()"><Icon Name="@tool.Icon" Size="16" />@tool.Title</MudMenuItem>
                             }
                             <MudMenuItem Class="pop-item" OnClick="@(() => Nav.NavigateTo($"boards/{selected.Id}/repositories"))">
-                                <Icon Name="code" Size="16" />Репозитории и OpenCode
+                                <Icon Name="code" Size="16" />Синхронизация кода
                             </MudMenuItem>
                         </ChildContent>
                     </TaskListMenu>
@@ -585,7 +585,10 @@
 
         yield return new("calendar", "Вехи проекта", () => Nav.NavigateTo($"boards/{board.Id}/milestones"));
         if (Permissions.CanManageGit(access))
+        {
             yield return new("code", "Репозитории проекта", () => _reposOpen = true);
+            yield return new("message", "Настройки OpenCode", () => Nav.NavigateTo($"settings?tab=opencode&boardId={board.Id}"));
+        }
         if (Permissions.CanManageMembers(access))
             yield return new("users", "Доступ к проекту", () => _accessOpen = true);
     }

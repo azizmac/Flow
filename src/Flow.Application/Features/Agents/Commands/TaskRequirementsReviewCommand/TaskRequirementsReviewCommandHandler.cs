@@ -95,7 +95,7 @@ internal sealed class TaskRequirementsReviewCommandHandler(
         });
 
         var answer = await agent.AskAsync(
-            new FlowAgentRequest(BuildPrompt(context) + "\nФрагменты исходников (JSON):\n" + sources, board.AgentMode),
+            new FlowAgentRequest(BuildPrompt(context) + "\nФрагменты исходников (JSON):\n" + sources, board.GetAgentProfile()),
             cancellationToken);
 
         return new TaskRequirementsResponse(answer.SessionId, answer.Text, repositories, skipped);

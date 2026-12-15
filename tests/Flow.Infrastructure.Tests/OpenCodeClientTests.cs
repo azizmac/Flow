@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Flow.Application.Abstractions;
 using Flow.Domain.Entities;
 using Flow.Infrastructure.OpenCode;
@@ -13,6 +14,7 @@ public sealed class OpenCodeClientTests
 {
     [Theory]
     [InlineData("model")]
+    [InlineData("variant")]
     [InlineData("allow")]
     [InlineData("agent")]
     public async Task Mismatched_Session_Never_Receives_The_Prompt(string mismatch)
@@ -28,8 +30,47 @@ public sealed class OpenCodeClientTests
         using var server = new Server { Poll = true };
         var answer = await server.AskAsync(default);
         Assert.Equal("done", answer.Text);
+        Assert.False(server.SentModel.TryGetProperty("variant", out _));
         Assert.Single(server.Requests, path => path.EndsWith("/prompt", StringComparison.Ordinal));
         Assert.Equal(2, server.Requests.Count(path => path == "/api/session/test"));
+    }
+
+    [Theory]
+    [InlineData(AgentMode.Subscription, "openai", "gpt-6-astra", "high")]
+    [InlineData(AgentMode.Subscription, "openai", "gpt-6-luna", "none")]
+    [InlineData(AgentMode.Local, "lmstudio", "qwen/qwen3-30b-a3b:Q4", "low")]
+    [InlineData(AgentMode.Local, "lmstudio", "qwen/qwen3-coder-30b", null)]
+    public async Task Sends_Only_The_Chosen_Model_And_Optional_Variant(AgentMode mode, string provider, string id, string? variant)
+    {
+        using var server = new Server { Poll = true, EchoSelection = true };
+        var result = await server.AskAsync(default, request: new("Test", mode, $"{provider}/{id}", variant));
+        Assert.Equal("done", result.Text);
+        Assert.Equal(provider, server.SentModel.GetProperty("providerID").GetString());
+        Assert.Equal(id, server.SentModel.GetProperty("id").GetString());
+        if (variant is null) Assert.False(server.SentModel.TryGetProperty("variant", out _));
+        else Assert.Equal(variant, server.SentModel.GetProperty("variant").GetString());
+    }
+
+    [Fact]
+    public async Task Older_Server_That_Ignores_Variant_Does_Not_Receive_Prompt()
+    {
+        using var server = new Server();
+        await Assert.ThrowsAsync<HttpRequestException>(() => server.AskAsync(default,
+            request: new("Test", AgentMode.Local, "lmstudio/qwen3.6-35b-a3b", "high")));
+        Assert.Equal(["/api/session"], server.Requests);
+    }
+
+    [Theory]
+    [InlineData(AgentMode.Local, "openai/gpt-6-astra")]
+    [InlineData(AgentMode.Local, "lmstudio-alias/model")]
+    [InlineData(AgentMode.Subscription, "lmstudio/offline")]
+    [InlineData(AgentMode.Subscription, "OpenAI/gpt-6-astra")]
+    public async Task Refuses_Provider_Changes_Before_Contacting_OpenCode(AgentMode mode, string model)
+    {
+        using var server = new Server();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => server.AskAsync(default,
+            request: new("private", mode, model)));
+        Assert.Empty(server.Requests);
     }
 
     [Fact]
@@ -69,13 +110,18 @@ public sealed class OpenCodeClientTests
         public bool Offline { get; init; }
         public bool Poll { get; init; }
         public string? Mismatch { get; init; }
+        public bool EchoSelection { get; init; }
+        public JsonElement SentModel { get; private set; }
         public List<string> Requests { get; } = [];
         public TaskCompletionSource WaitStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<OpenCodeAnswer> AskAsync(CancellationToken token, int timeout = 30) =>
-            new OpenCodeClient(this, new OpenCodeOptions { TimeoutSeconds = timeout },
+        public Task<OpenCodeAnswer> AskAsync(CancellationToken token, int timeout = 30, FlowAgentRequest? request = null) =>
+            new OpenCodeClient(this, new OpenCodeOptions
+                {
+                    TimeoutSeconds = timeout, SubscriptionProviderId = "openai", SubscriptionModelId = "default"
+                },
                 new RepositoryWorkspaceOptions(), NullLogger<OpenCodeClient>.Instance)
-                .AskAsync(new FlowAgentRequest("Test", AgentMode.Local), token);
+                .AskAsync(request ?? new FlowAgentRequest("Test", AgentMode.Local), token);
 
         public HttpClient CreateClient(string name) =>
             new(this, disposeHandler: false) { BaseAddress = new Uri("http://opencode.invalid/") };
@@ -87,12 +133,21 @@ public sealed class OpenCodeClientTests
             if (Offline) throw new HttpRequestException("private");
             static HttpResponseMessage Result(object data) => new() { Content = JsonContent.Create(new { data }) };
             if (path == "/api/session")
+            {
+                var body = await request.Content!.ReadFromJsonAsync<JsonElement>(token);
+                SentModel = body.GetProperty("model");
+                object model = EchoSelection ? SentModel : new
+                {
+                    providerID = Mismatch == "model" ? "other" : "lmstudio", id = "qwen3.6-35b-a3b",
+                    variant = Mismatch == "variant" ? "low" : null
+                };
                 return Result(new
                 {
                     id = "test", agent = Mismatch == "agent" ? "build" : "plan",
-                    model = new { providerID = Mismatch == "model" ? "other" : "lmstudio", id = "qwen3.6-35b-a3b" },
+                    model,
                     permissions = new[] { new { action = "*", resource = "*", effect = Mismatch == "allow" ? "allow" : "deny" } }
                 });
+            }
             if (path == "/api/session/test")
                 return Result(new { id = "test", outcome = Requests.Count(r => r == path) == 1 ? null : "succeeded" });
             if (path == "/api/session/test/message")

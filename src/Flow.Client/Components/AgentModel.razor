@@ -7,18 +7,18 @@
     {
         <span class="agent-notice">Локальная модель не настроена. Обратитесь к администратору проекта.</span>
     }
-    else if (Settings.Mode == AgentMode.Local)
+    else if (Settings is { Mode: AgentMode.Subscription, SubscriptionModel: null })
     {
-        <span>Локальная модель · <code>@Settings.LocalModel</code></span>
-    }
-    else if (Settings.SubscriptionModel is { } model)
-    {
-        <span>По подписке · <code>@model</code></span>
-        <span class="agent-notice">@ExternalNotice</span>
+        <span class="agent-notice">Подписка недоступна. Администратор может подключить её на сервере через OpenCode CLI или выбрать локальную модель для проекта.</span>
     }
     else
     {
-        <span class="agent-notice">Подписка недоступна. Администратор может подключить её на сервере через OpenCode CLI или выбрать локальную модель для проекта.</span>
+        var model = Settings.Model ?? (Settings.Mode == AgentMode.Local ? Settings.LocalModel : Settings.SubscriptionModel);
+        <span>@AgentDisplay.Mode(Settings.Mode) · <code>@model</code>@(Settings.Variant is null ? "" : $" · {AgentDisplay.Variant(Settings.Variant)}")</span>
+        @if (Settings.Mode == AgentMode.Subscription)
+        {
+            <span class="agent-notice">@ExternalNotice</span>
+        }
     }
 </div>
 

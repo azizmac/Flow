@@ -19,7 +19,7 @@ function docker(args, options) {
     return execFileSync('docker', args, { windowsHide: true, encoding: 'utf8', ...options }).trim();
 }
 
-function startFlow(port, postgresPassword, password, keys) {
+function startFlow(port, postgresPassword, password, keys, catalog) {
     // У стенда нет настроек рабочего хоста, включая альтернативные имена строк подключения.
     const system = Object.fromEntries(
         Object.entries(process.env).filter(([name]) =>
@@ -46,7 +46,7 @@ function startFlow(port, postgresPassword, password, keys) {
             Bootstrap__Email: 'flowqa@example.invalid',
             Scm__WorkerEnabled: 'false',
             Smtp__Enabled: 'false',
-            OpenCode__Enabled: 'false',
+            ...(catalog?.environment ?? { OpenCode__Enabled: 'false' }),
             Recurrence__Enabled: 'false',
             Search__Enabled: 'true',
             Search__Embeddings__Enabled: 'false',
@@ -71,11 +71,11 @@ async function listening(server) {
     }
 }
 
-async function run(checks) {
+async function run(checks, { openCode = false } = {}) {
     const keys = mkdtempSync(join(tmpdir(), 'flow-qa-'));
     const postgresPassword = randomUUID();
     const password = randomUUID();
-    let container, server, browser;
+    let container, server, browser, catalog;
     try {
         container = docker(
             [
@@ -93,7 +93,8 @@ async function run(checks) {
             { env: { ...process.env, POSTGRES_PASSWORD: postgresPassword } }
         );
         const port = docker(['port', container, '5432/tcp']).split(':').at(-1);
-        server = startFlow(port, postgresPassword, password, keys);
+        if (openCode) catalog = await require('./opencode-settings.cjs').serveCatalog();
+        server = startFlow(port, postgresPassword, password, keys, catalog);
         const baseURL = await listening(server);
         const sql = (input) =>
             docker(
@@ -136,13 +137,14 @@ async function run(checks) {
         await page.locator('#Input_ConfirmPassword').fill(updated);
         await page.locator('button[type=submit]').first().click();
         await page.locator('.sb-item[title=Проекты]').first().waitFor();
-        await checks({ page, task, context, browser, baseURL, isolate, errors });
+        await checks({ page, board, task, context, browser, baseURL, isolate, errors, catalog });
         assert.deepEqual(errors, []);
     } finally {
         try {
             if (browser) await browser.close();
         } finally {
             if (server) server.kill();
+            catalog?.close();
             if (container) docker(['stop', '-t', '3', container]);
             rmSync(keys, { recursive: true, force: true });
         }
@@ -399,8 +401,10 @@ module.exports = { run };
 
 if (require.main === module) {
     const checkSpecNavigation = require('./spec-navigation.cjs');
-    run(async ({ page, context, browser, baseURL, isolate, errors }) => {
+    const { checkOpenCodeSettings } = require('./opencode-settings.cjs');
+    run(async ({ page, context, browser, baseURL, isolate, errors, catalog }) => {
         await checkSpecNavigation({ page, task });
+        await checkOpenCodeSettings({ page, board, catalog });
         await checkGit(page, context);
         await checkDesktop(page);
         const state = await context.storageState();
@@ -408,7 +412,7 @@ if (require.main === module) {
         for (const name of ['iPhone 13', 'Pixel 7']) {
             await checkPhoneSearch(browser, baseURL, isolate, state, errors, name);
         }
-    }).catch((error) => {
+    }, { openCode: true }).catch((error) => {
         console.error(error);
         process.exitCode = 1;
     });

@@ -72,7 +72,7 @@
                 else if (_agent is { } agent)
                 {
                     <AgentModel Settings="agent" ExternalNotice="OpenCode отправит вопрос и фрагменты кода внешнему провайдеру." />
-                    <div class="hint">
+                    <div class="hint agent-test-links">
                         @if (!agent.CanRun)
                         {
                             <span>Для анализа кода запросите у администратора проекта право запускать OpenCode.</span>
@@ -81,7 +81,11 @@
                         {
                             <span>У проекта нет репозиториев.</span>
                         }
-                        <a href="@($"boards/{_boardId}/repositories")">@(Permissions.CanManageGit(Access.For(_boardId)) ? "Настроить OpenCode и репозитории" : "Репозитории проекта")</a>
+                        <a href="@($"boards/{_boardId}/repositories")">Репозитории проекта</a>
+                        @if (Permissions.CanManageGit(Access.For(_boardId)))
+                        {
+                            <a href="@($"settings?tab=opencode&boardId={_boardId}")">Настройки OpenCode</a>
+                        }
                     </div>
                 }
 

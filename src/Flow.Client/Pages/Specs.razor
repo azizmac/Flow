@@ -62,7 +62,7 @@
                 }
                 else if (!CanGenerate)
                 {
-                    <a href="@($"boards/{BoardId}/repositories")">Настройки OpenCode</a>
+                    <a href="@($"settings?tab=opencode&boardId={BoardId}")">Настройки OpenCode</a>
                 }
                 else if (_draft is not null)
                 {

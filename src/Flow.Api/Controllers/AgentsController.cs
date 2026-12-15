@@ -18,7 +18,12 @@ public class AgentsController(IMediator mediator, IActorAccessor actor) : Contro
     public async Task<AgentSettingsResponse> GetSettings(Guid boardId, CancellationToken cancellationToken) =>
         await mediator.Send(new GetAgentSettingsQuery(actor.Require(), boardId), cancellationToken);
 
-    /// <summary>Изменяет режим OpenCode для всех пользователей проекта.</summary>
+    /// <summary>Модели и уровни рассуждения, доступные администратору проекта.</summary>
+    [HttpGet("boards/{boardId:guid}/models")]
+    public Task<AgentModelCatalogResponse> GetModels(Guid boardId, CancellationToken cancellationToken) =>
+        mediator.Send(new GetAgentModelsQuery(actor.Require(), boardId), cancellationToken);
+
+    /// <summary>Изменяет режим, модель и уровень рассуждения для всех пользователей проекта.</summary>
     [HttpPut("boards/{boardId:guid}/settings")]
     [ProducesResponseType<AgentSettingsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateSettings(
@@ -27,7 +32,8 @@ public class AgentsController(IMediator mediator, IActorAccessor actor) : Contro
         try
         {
             return Ok(await mediator.Send(
-                new UpdateAgentSettingsCommand(actor.Require(), boardId, request.Mode), cancellationToken));
+                new UpdateAgentSettingsCommand(actor.Require(), boardId, request.Mode, request.Model, request.Variant),
+                cancellationToken));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {

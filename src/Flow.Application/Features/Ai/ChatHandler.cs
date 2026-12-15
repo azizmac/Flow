@@ -19,8 +19,8 @@ internal sealed class ChatHandler(AiAccess access, ISessionStore sessions, IMemo
     {
         var request = command.Request;
         var partition = new AiPartition(command.ActorId, request.BoardId);
-        var mode = await access.CheckAsync(partition, request.TaskId, token);
-        AgentRequestGuard.CheckMode(mode, request.ExpectedMode);
+        var profile = await access.CheckAsync(partition, request.TaskId, token);
+        AgentRequestGuard.CheckMode(profile.Mode, request.ExpectedMode);
         if (string.IsNullOrWhiteSpace(request.Message) || request.Message.Length > 4000 || request.Message.Contains('\0'))
             throw new ArgumentException("Введите вопрос до 4000 символов.");
 
@@ -35,7 +35,7 @@ internal sealed class ChatHandler(AiAccess access, ISessionStore sessions, IMemo
         var messages = session.MessageCount == through ? [] :
             await sessions.MessagesAsync(session, through, session.MessageCount - through, token);
         var prompt = ContextAssembler.Assemble(facts, summary, messages, request.Message);
-        var reply = await agent.AskAsync(new FlowAgentRequest(prompt, mode), token);
+        var reply = await agent.AskAsync(new FlowAgentRequest(prompt, profile), token);
         if (string.IsNullOrWhiteSpace(reply.Text) || reply.Text.Length > 65536 || reply.Text.Contains('\0'))
             throw new HttpRequestException("Агент вернул некорректный ответ.");
 

@@ -1,4 +1,5 @@
-@* Экран «Настройки» (/settings, ?tab=ui|search|integrations|about).
+@* Экран «Настройки» (/settings, ?tab=ui|opencode|search|integrations|permissions|about).
+   «OpenCode» доступен для просмотра участникам проекта, изменения требуют ManageGit.
    «Интеграции» — подключения к Git-хостингам и репозитории (Admin+, Components/GitIntegrations).
    «Интерфейс» — личные настройки (GET/PATCH /users/me/preferences): хранятся на сервере и едут за человеком
    на любой компьютер; каждое поле сохраняется сразу по клику, кнопки «Сохранить» нет.
@@ -91,6 +92,10 @@
                     </div>
                 </div>
             }
+        }
+        else if (Tab == "opencode")
+        {
+            <OpenCodeSettings BoardId="BoardIdParam" />
         }
         else if (Tab == "integrations")
         {
@@ -272,6 +277,7 @@
 
 @code {
     [SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
+    [SupplyParameterFromQuery(Name = "boardId")] public Guid? BoardIdParam { get; set; }
 
     private static readonly (SidebarMode Mode, string Label)[] SidebarModes =
     [
@@ -323,6 +329,7 @@
     private IReadOnlyList<DsTab> Tabs =>
     [
         new("ui", "Интерфейс"),
+        new("opencode", "OpenCode"),
         .. CanViewSearch ? [new DsTab("search", "Поиск")] : Array.Empty<DsTab>(),
         .. CanManageIntegrations ? [new DsTab("integrations", "Интеграции"), new DsTab("permissions", "Наборы прав")] : Array.Empty<DsTab>(),
         new("about", "О системе")
@@ -331,6 +338,7 @@
     private string Tab => TabParam switch
     {
         "search" when CanViewSearch => "search",
+        "opencode" => "opencode",
         "integrations" when CanManageIntegrations => "integrations",
         "permissions" when CanManageIntegrations => "permissions",
         "about" => "about",
@@ -350,7 +358,11 @@
     protected override Task OnParametersSetAsync() => EnsureSearchStatus();
 
     private void SetTab(string tab) =>
-        Nav.NavigateTo(Nav.GetUriWithQueryParameter("tab", tab == "ui" ? null : tab), replace: true);
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["tab"] = tab == "ui" ? null : tab,
+            ["boardId"] = tab == "opencode" ? BoardIdParam : null
+        }), replace: true);
 
     private async Task LoadPreferences()
     {

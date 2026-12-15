@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Flow.Application.Abstractions;
+using Flow.Domain.Entities;
 using Flow.Infrastructure.Repositories;
 using Microsoft.Extensions.Logging;
 
@@ -17,7 +18,15 @@ internal sealed class OpenCodeClient(IHttpClientFactory clients, OpenCodeOptions
         if (string.IsNullOrWhiteSpace(request.Question))
             throw new ArgumentException("Вопрос к OpenCode не задан.", nameof(request));
 
+        new AgentProfile(request.Mode, request.Model, request.Variant).Validate();
         var (providerId, modelId) = options.Resolve(request.Mode);
+        if (request.Model is { } selected)
+        {
+            // Сменить провайдера через сохранённый идентификатор нельзя. Внутри id модели возможен свой '/'.
+            if (!selected.StartsWith(providerId + "/", StringComparison.Ordinal))
+                throw new InvalidOperationException("Провайдер модели не соответствует режиму проекта. Обновите настройки OpenCode.");
+            modelId = selected[(providerId.Length + 1)..];
+        }
         var client = clients.CreateClient(HttpClientName);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds)));
@@ -26,7 +35,7 @@ internal sealed class OpenCodeClient(IHttpClientFactory clients, OpenCodeOptions
         try
         {
             session = await CreateSessionAsync(client, workspace.AgentWorkspaceRoot,
-                new ModelReference(providerId, modelId), timeout.Token);
+                new ModelReference(providerId, modelId, request.Variant), timeout.Token);
 
             using (var promptResponse = await client.PostAsJsonAsync(
                        $"api/session/{session.Id}/prompt",
@@ -172,7 +181,8 @@ internal sealed class OpenCodeClient(IHttpClientFactory clients, OpenCodeOptions
 
     private sealed record ModelReference(
         [property: JsonPropertyName("providerID")] string ProviderId,
-        [property: JsonPropertyName("id")] string Id);
+        [property: JsonPropertyName("id")] string Id,
+        [property: JsonPropertyName("variant"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Variant);
 
     private sealed record LocationReference([property: JsonPropertyName("directory")] string Directory);
 

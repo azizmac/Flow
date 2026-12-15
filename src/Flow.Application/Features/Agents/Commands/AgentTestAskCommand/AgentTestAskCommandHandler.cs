@@ -39,9 +39,9 @@ internal sealed class AgentTestAskCommandHandler(
             throw new ArgumentException("Репозиторий не найден.", nameof(request.RepositoryId));
 
         AgentRequestGuard.EnsureCanRun(selected);
-        var mode = await boards.GetAgentModeAsync(selected.BoardId, cancellationToken)
+        var profile = await boards.GetAgentProfileAsync(selected.BoardId, cancellationToken)
             ?? throw new ProjectNotFoundException();
-        AgentRequestGuard.CheckMode(mode, request.ExpectedMode);
+        AgentRequestGuard.CheckMode(profile.Mode, request.ExpectedMode);
         if (string.IsNullOrWhiteSpace(request.Question) || request.Question.Length > 10000)
             throw new ArgumentException("Введите вопрос длиной до 10 000 символов.");
 
@@ -57,7 +57,7 @@ internal sealed class AgentTestAskCommandHandler(
             Вопрос: {request.Question}
             Источники (JSON): {sources}
             """;
-        var answer = await agent.AskAsync(new FlowAgentRequest(prompt, mode), cancellationToken);
+        var answer = await agent.AskAsync(new FlowAgentRequest(prompt, profile), cancellationToken);
         return new AgentTestResponse(answer.SessionId, answer.Text);
     }
 }

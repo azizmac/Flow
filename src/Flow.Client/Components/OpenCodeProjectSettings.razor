@@ -1,0 +1,220 @@
+@implements IDisposable
+@inject IFlowApi Api
+@inject ToastService Toasts
+
+@if (_loading)
+{
+    <div class="meta-line" role="status">Загрузка настроек OpenCode…</div>
+}
+else if (_settings is { } current)
+{
+    @if (!CanManage || _catalog is null || current is { LocalModel: null, SubscriptionModel: null })
+    {
+        <AgentModel Settings="current" ExternalNotice="Внешний провайдер получает вопросы, описания задач и фрагменты кода при анализе." />
+        @if (!CanManage)
+        {
+            <div class="hint">Изменить настройки OpenCode может администратор проекта.</div>
+        }
+    }
+    else
+    {
+        <DsSelect T="AgentMode" Label="Режим OpenCode" Value="_mode" ValueChanged="ChooseMode"
+                  ToStringFunc="AgentDisplay.Mode" Disabled="_saving">
+            <MudSelectItem T="AgentMode" Value="AgentMode.Local" Disabled="@(current.LocalModel is null)">Локальная модель</MudSelectItem>
+            <MudSelectItem T="AgentMode" Value="AgentMode.Subscription" Disabled="@(current.SubscriptionModel is null)">По подписке</MudSelectItem>
+        </DsSelect>
+        @if (DefaultModel is null)
+        {
+            <div class="notice" role="alert">Текущий режим недоступен. Выберите другой режим OpenCode.</div>
+        }
+        else
+        {
+            @if (_mode == AgentMode.Subscription)
+            {
+                <div class="notice" role="alert">В режиме по подписке OpenCode отправляет вопросы, описания задач и фрагменты кода внешнему провайдеру. Настройка действует для всего проекта.</div>
+            }
+            else if (current.SubscriptionModel is null)
+            {
+                <div class="hint">Для работы по подписке подключите провайдера через OpenCode CLI и укажите модель на сервере Flow.</div>
+            }
+            <DsSelect T="string" Label="Модель" Value="@(_model ?? string.Empty)" ValueChanged="ChooseModel"
+                      ToStringFunc="ModelLabel" Disabled="_saving">
+                <MudSelectItem T="string" Value="@string.Empty">@ModelLabel(null)</MudSelectItem>
+                @foreach (var option in _catalog.Models.Where(m => m.Mode == _mode))
+                {
+                    <MudSelectItem T="string" Value="@option.Model">@option.Model</MudSelectItem>
+                }
+            </DsSelect>
+            <DsSelect T="string" Label="Уровень рассуждения" Value="@(_variant ?? string.Empty)" ValueChanged="ChooseVariant"
+                      ToStringFunc="AgentDisplay.Variant" Disabled="@(_saving || (Variants.Count == 0 && _variant is null))">
+                <MudSelectItem T="string" Value="@string.Empty">По умолчанию</MudSelectItem>
+                @foreach (var variant in Variants)
+                {
+                    <MudSelectItem T="string" Value="@variant">@AgentDisplay.Variant(variant)</MudSelectItem>
+                }
+            </DsSelect>
+            @if (_model is not null && SelectedModel is null)
+            {
+                <div class="notice" role="alert">Модели <code>@_model</code> нет в списке. Обновите список или выберите другую модель.</div>
+            }
+            else if (_variant is not null && !Variants.Contains(_variant))
+            {
+                <div class="notice" role="alert">Уровень @AgentDisplay.Variant(_variant) недоступен. Выберите другой уровень.</div>
+            }
+            else if (Variants.Count == 0)
+            {
+                <div class="hint">Для этой модели выбор уровня рассуждения недоступен.</div>
+            }
+            else
+            {
+                <div class="hint">Чем выше уровень, тем больше времени может занять ответ. Выбор уровня закрепляет модель за проектом.</div>
+            }
+            @if (_catalog.IsFallback)
+            {
+                <div class="hint" role="status">OpenCode не вернул полный список. Показаны модели из настроек сервера.</div>
+            }
+        }
+    }
+}
+@if (_error is not null)
+{
+    <div class="notice" role="alert">@_error</div>
+}
+@if (!_loading && (_error is not null || CanEdit))
+{
+    <div class="actions">
+        @if (CanEdit)
+        {
+            <DsButton Busy="_saving" Disabled="@(!CanSave)" OnClick="Save">Сохранить</DsButton>
+        }
+        @if (_error is not null || _catalog?.IsFallback == true || !ValidSelection)
+        {
+            <DsButton Variant="secondary" Disabled="_saving" OnClick="Load">@(_settings is null ? "Повторить" : "Обновить список")</DsButton>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid BoardId { get; set; }
+    [Parameter, EditorRequired] public bool CanManage { get; set; }
+    [Parameter] public EventCallback<bool> SavingChanged { get; set; }
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private AgentSettingsResponse? _settings;
+    private AgentModelCatalogResponse? _catalog;
+    private AgentMode _mode;
+    private string? _model;
+    private string? _variant;
+    private string? _error;
+    private bool _loading;
+    private bool _saving;
+
+    private string? DefaultModel => _mode == AgentMode.Local ? _settings?.LocalModel : _settings?.SubscriptionModel;
+    private AgentModelOption? SelectedModel => _catalog?.Models.FirstOrDefault(m => m.Mode == _mode && m.Model == (_model ?? DefaultModel));
+    private IReadOnlyList<string> Variants => SelectedModel?.Variants ?? [];
+    private bool CanEdit => CanManage && _catalog is not null && DefaultModel is not null;
+    private bool ValidSelection => (_model is null || SelectedModel is not null) && (_variant is null || Variants.Contains(_variant));
+    private bool CanSave => CanEdit && !_saving && ValidSelection &&
+        _settings is { } saved && (_mode != saved.Mode || _model != saved.Model || _variant != saved.Variant);
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        if (_loading || _saving) return;
+        _error = null;
+        _loading = true;
+        var ct = _lifetime.Token;
+        try
+        {
+            if (_settings is null)
+            {
+                var result = await Api.GetAgentSettings(BoardId, ct);
+                if (ct.IsCancellationRequested) return;
+                if (!result.Ok)
+                {
+                    _error = result.Error ?? "Не удалось загрузить настройки OpenCode.";
+                    return;
+                }
+                Apply(result.Value!);
+            }
+            if (!CanManage || _settings is { LocalModel: null, SubscriptionModel: null }) return;
+            // Обновление каталога не должно сбрасывать выбор до сохранения.
+            var catalog = await Api.GetAgentModels(BoardId, ct);
+            if (ct.IsCancellationRequested) return;
+            _catalog = catalog.Value;
+            if (!catalog.Ok)
+                _error = catalog.Error ?? "Не удалось загрузить список моделей.";
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Apply(AgentSettingsResponse settings)
+    {
+        _settings = settings;
+        _mode = settings.Mode;
+        _model = settings.Model;
+        _variant = settings.Variant;
+    }
+
+    private void ChooseMode(AgentMode mode)
+    {
+        if (_mode == mode) return;
+        _error = null;
+        _mode = mode;
+        _model = _settings?.Mode == mode ? _settings.Model : null;
+        _variant = _settings?.Mode == mode ? _settings.Variant : null;
+    }
+
+    private string ModelLabel(string? model) => string.IsNullOrEmpty(model) ? $"По умолчанию · {DefaultModel}" : model;
+
+    private void ChooseModel(string? model)
+    {
+        _error = null;
+        _model = string.IsNullOrEmpty(model) ? null : model;
+        _variant = null;
+    }
+
+    private void ChooseVariant(string? variant)
+    {
+        _error = null;
+        _variant = string.IsNullOrEmpty(variant) ? null : variant;
+        if (_variant is not null) _model ??= DefaultModel;
+    }
+
+    private async Task Save()
+    {
+        if (!CanSave) return;
+        _saving = true;
+        _error = null;
+        var request = new UpdateAgentSettingsRequest(_mode, _model, _variant);
+        await SavingChanged.InvokeAsync(true);
+        try
+        {
+            var result = await Api.UpdateAgentSettings(BoardId, request);
+            if (_lifetime.IsCancellationRequested) return;
+            if (!result.Ok)
+            {
+                _error = result.Error ?? "Не удалось сохранить настройки OpenCode.";
+                return;
+            }
+            Apply(result.Value!);
+            Toasts.Ok("Настройки OpenCode сохранены");
+        }
+        finally
+        {
+            _saving = false;
+            await SavingChanged.InvokeAsync(false);
+        }
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

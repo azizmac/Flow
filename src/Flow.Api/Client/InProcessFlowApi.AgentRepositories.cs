@@ -12,10 +12,13 @@ internal sealed partial class InProcessFlowApi
     public Task<ApiResult<AgentSettingsResponse>> GetAgentSettings(Guid boardId, CancellationToken ct = default) =>
         Scoped(async mediator => Ok(await mediator.Send(new GetAgentSettingsQuery(await ActorAsync(), boardId), ct)));
 
+    public Task<ApiResult<AgentModelCatalogResponse>> GetAgentModels(Guid boardId, CancellationToken ct = default) =>
+        Scoped(async mediator => Ok(await mediator.Send(new GetAgentModelsQuery(await ActorAsync(), boardId), ct)));
+
     public Task<ApiResult<AgentSettingsResponse>> UpdateAgentSettings(
         Guid boardId, UpdateAgentSettingsRequest request, CancellationToken ct = default) =>
         Scoped(async mediator => Ok(await mediator.Send(
-            new UpdateAgentSettingsCommand(await ActorAsync(), boardId, request.Mode), ct)));
+            new UpdateAgentSettingsCommand(await ActorAsync(), boardId, request.Mode, request.Model, request.Variant), ct)));
 
     public Task<ApiResult<bool>> SynchronizeGitRepository(Guid boardId, Guid repositoryId, CancellationToken ct = default) =>
         Scoped(async mediator =>

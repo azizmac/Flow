@@ -11,7 +11,7 @@ public interface IBoardRepository
     /// <summary>Доска вместе со статусами, отслеживаемая (для последующего изменения).</summary>
     Task<Board?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
-    Task<AgentMode?> GetAgentModeAsync(Guid id, CancellationToken cancellationToken);
+    Task<AgentProfile?> GetAgentProfileAsync(Guid id, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Board>> GetAllAsync(CancellationToken cancellationToken);
 
