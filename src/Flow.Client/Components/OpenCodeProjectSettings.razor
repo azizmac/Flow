@@ -13,7 +13,7 @@ else if (_settings is { } current)
         <AgentModel Settings="current" ExternalNotice="Внешний провайдер получает вопросы, описания задач и фрагменты кода при анализе." />
         @if (!CanManage)
         {
-            <div class="hint">Изменить настройки OpenCode может администратор проекта.</div>
+            <div class="hint">Только просмотр</div>
         }
     }
     else
@@ -31,11 +31,7 @@ else if (_settings is { } current)
         {
             @if (_mode == AgentMode.Subscription)
             {
-                <div class="notice" role="alert">В режиме по подписке OpenCode отправляет вопросы, описания задач и фрагменты кода внешнему провайдеру. Настройка действует для всего проекта.</div>
-            }
-            else if (current.SubscriptionModel is null)
-            {
-                <div class="hint">Для работы по подписке подключите провайдера через OpenCode CLI и укажите модель на сервере Flow.</div>
+                <div class="notice" role="alert">Вопросы, ТЗ и фрагменты кода передаются внешнему провайдеру.</div>
             }
             <DsSelect T="string" Label="Модель" Value="@(_model ?? string.Empty)" ValueChanged="ChooseModel"
                       ToStringFunc="ModelLabel" Disabled="_saving">
@@ -61,17 +57,9 @@ else if (_settings is { } current)
             {
                 <div class="notice" role="alert">Уровень @AgentDisplay.Variant(_variant) недоступен. Выберите другой уровень.</div>
             }
-            else if (Variants.Count == 0)
-            {
-                <div class="hint">Для этой модели выбор уровня рассуждения недоступен.</div>
-            }
-            else
-            {
-                <div class="hint">Чем выше уровень, тем больше времени может занять ответ. Выбор уровня закрепляет модель за проектом.</div>
-            }
             @if (_catalog.IsFallback)
             {
-                <div class="hint" role="status">OpenCode не вернул полный список. Показаны модели из настроек сервера.</div>
+                <div class="hint" role="status">OpenCode не вернул полный список.</div>
             }
         }
     }

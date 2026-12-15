@@ -21,7 +21,7 @@
 
 .spec-layout h1, .spec-layout h3, .spec-layout p { margin: 0; }
 .spec-layout h1 { font: var(--fw-bold) var(--text-h3)/1.25 var(--font-display); }
-.spec-layout h3, .spec-question label { font: var(--fw-bold) 16px/1.35 var(--font-display); }
+.spec-layout h3 { font: var(--fw-bold) 16px/1.35 var(--font-display); }
 .spec-layout h3 { margin-bottom: var(--space-1); }
 .spec-layout ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
 .spec-note, .spec-source code { color: var(--text-secondary); font-size: 13px; }
@@ -54,22 +54,87 @@
 .spec-document ::deep :first-child { margin-top: 0; }
 .spec-document ::deep :is(:target, [id^="section-"]:focus) { color: var(--accent); }
 .spec-document ::deep blockquote { color: var(--text-secondary); }
-.spec-question { display: grid; gap: var(--space-2); }
+.spec-question {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    padding: 10px 7px 6px;
+    background: rgba(0, 0, 0, .12);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-lg);
+}
+.spec-question:has(textarea:focus) {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
 .spec-question textarea {
     width: 100%;
     box-sizing: border-box;
-    resize: vertical;
-    min-height: 100px;
-    padding: var(--space-3);
-    background: rgba(0, 0, 0, .12);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--r-md);
+    resize: none;
+    field-sizing: content;
+    min-height: 46px;
+    max-height: min(36dvh, 300px);
+    padding: 2px 7px;
+    background: transparent;
+    border: 0;
     color: var(--text-primary);
-    font: inherit;
+    font: var(--fw-medium) 15px/1.45 var(--font-text);
     caret-color: var(--accent);
 }
 .spec-question textarea::placeholder { color: var(--text-secondary); }
-.spec-question .spec-actions { justify-content: end; }
+.spec-tools, .spec-outputs {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+}
+.spec-send, .spec-outputs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    appearance: none;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+}
+.spec-send {
+    color: var(--text-primary);
+    flex: none;
+    position: relative;
+    width: 30px;
+    height: 30px;
+    isolation: isolate;
+}
+/* На сенсорном экране область нажатия шире видимой кнопки. */
+.spec-send::before {
+    content: "";
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--accent);
+    z-index: -1;
+}
+.spec-send svg { width: 16px; height: 16px; color: var(--on-accent); }
+.spec-send:disabled::before { background: var(--surface-raised); }
+.spec-send:disabled svg { color: var(--text-secondary); }
+.spec-send:disabled, .spec-outputs button:disabled { cursor: default; }
+.spec-outputs { flex-wrap: wrap; margin-top: -6px; }
+.spec-outputs button {
+    color: var(--text-primary);
+    font: var(--fw-medium) 13px/1.35 var(--font-text);
+    gap: 6px;
+    min-height: 30px;
+    padding-inline: 8px;
+}
+.spec-outputs button:disabled { opacity: .55; }
+.spec-project {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+.spec-layout:has(> main:only-child) { grid-template-columns: minmax(0, 1fr); max-width: 820px; }
 .spec-layout aside { min-width: 0; }
 .spec-layout aside .spec-row { margin-bottom: var(--space-3); }
 .spec-version {
@@ -81,17 +146,28 @@
     border-radius: var(--r-md);
 }
 .spec-version[aria-current] { background: var(--surface-raised); color: var(--accent); }
-.spec-layout ::deep :is(a, button, textarea):focus-visible {
+.spec-layout ::deep :is(a, button):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
 }
+.spec-layout .spec-question textarea:focus { outline: none; }
 @media (hover: hover) and (pointer: fine) {
+    .spec-send:hover:not(:disabled)::before { background: var(--accent-hover); }
+    .spec-outputs button:hover:not(:disabled) { background: var(--surface-raised); }
     .spec-version:hover { background: var(--surface); }
     .spec-work a:hover { color: var(--accent-hover); }
 }
 @media (prefers-reduced-motion: no-preference) {
+    .spec-send:not(:disabled):active { transform: scale(.94); }
+    .spec-send { transition: transform 120ms ease-out; }
+    .spec-question { transition: border-color 140ms ease-out, box-shadow 140ms ease-out; }
     .spec-version { transition: background-color 140ms ease-out; }
     .spec-layout ::deep .ds-btn:active { transform: scale(.98); }
+}
+@media (max-width: 820px), (pointer: coarse) {
+    .spec-send { width: 44px; height: 44px; margin-right: -6px; }
+    .spec-tools { margin-block: -4px; }
+    .spec-outputs button { min-height: 44px; }
 }
 @media (max-width: 900px) {
     .spec-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }

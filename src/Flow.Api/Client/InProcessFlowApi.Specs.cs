@@ -11,6 +11,9 @@ internal sealed partial class InProcessFlowApi
     public Task<ApiResult<AiDraftResponse>> DraftSpec(AiDraftRequest request, CancellationToken ct = default) =>
         SendSpec<AiDraftResponse>(actor => new DraftAiSpec(actor, request), ct);
 
+    public Task<ApiResult<AiDiagramResponse>> GenerateDiagram(Guid specId, AiDiagramRequest request, CancellationToken ct = default) =>
+        SendSpec<AiDiagramResponse>(actor => new GenerateAiDiagram(actor, specId, request), ct);
+
     public Task<ApiResult<AiSpecResponse>> SaveSpec(AiSaveRequest request, CancellationToken ct = default) =>
         SendSpec<AiSpecResponse>(actor => new SaveAiSpec(actor, request), ct);
 

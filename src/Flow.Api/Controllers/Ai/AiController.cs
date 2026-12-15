@@ -32,6 +32,10 @@ public sealed class AiController(IMediator mediator, IActorAccessor actor) : Con
     public Task<ActionResult<AiPlanResponse>> Decompose(Guid id, AiPlanRequest request, CancellationToken token) =>
         Send(new DecomposeAiSpec(actor.Require(), id, request), token);
 
+    [HttpPost("specs/{id:guid}/diagram")]
+    public Task<ActionResult<AiDiagramResponse>> Diagram(Guid id, AiDiagramRequest request, CancellationToken token) =>
+        Send(new GenerateAiDiagram(actor.Require(), id, request), token);
+
     [HttpPost("specs/{id:guid}/apply")]
     [RequestSizeLimit(512000)]
     public Task<ActionResult<AiApplyResponse>> Apply(Guid id, AiApplyRequest request, CancellationToken token) =>

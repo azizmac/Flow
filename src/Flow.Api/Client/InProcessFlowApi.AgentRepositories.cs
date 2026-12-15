@@ -15,6 +15,9 @@ internal sealed partial class InProcessFlowApi
     public Task<ApiResult<AgentModelCatalogResponse>> GetAgentModels(Guid boardId, CancellationToken ct = default) =>
         Scoped(async mediator => Ok(await mediator.Send(new GetAgentModelsQuery(await ActorAsync(), boardId), ct)));
 
+    public Task<ApiResult<AgentModelCatalogResponse>> GetAgentRunModels(Guid boardId, CancellationToken ct = default) =>
+        Scoped(async mediator => Ok(await mediator.Send(new GetAgentRunModelsQuery(await ActorAsync(), boardId), ct)));
+
     public Task<ApiResult<AgentSettingsResponse>> UpdateAgentSettings(
         Guid boardId, UpdateAgentSettingsRequest request, CancellationToken ct = default) =>
         Scoped(async mediator => Ok(await mediator.Send(

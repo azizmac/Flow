@@ -34,7 +34,7 @@
             <main class="panel spec-work" aria-label="Техническое задание" aria-busy="@(Busy ? "true" : "false")">
                 <header class="spec-row">
                     <div>
-                        <div class="spec-note">@_board.Name</div>
+                        <div class="spec-project">@_board.Name</div>
                         <h1 id="spec-top" tabindex="-1">@DocumentLabel</h1>
                     </div>
                     @if (Markdown is not null)
@@ -47,43 +47,92 @@
                 {
                     <div role="alert" class="spec-error">@_error</div>
                 }
-                @if (_plan is null && NextVersion is null)
-                {
-                    <AgentModel Settings="_agent" ExternalNotice="@SubscriptionNotice" />
-                }
-
                 @if (_plan is not null)
                 {
-                    <SpecPlan @key="_plan.PlanId" Plan="_plan" Board="_board" OnClose="ClosePlan" />
+                    <SpecPlan @key="_plan.PlanId" Plan="_plan" Board="_board" OnClose="ClosePreview" />
+                }
+                else if (_diagram is not null)
+                {
+                    <SpecDiagram Diagram="_diagram" OnClose="ClosePreview" />
                 }
                 else if (NextVersion is { } next)
                 {
-                    <p class="spec-note">Это предыдущая версия. <a href="@VersionUrl(next.Id)">Перейти к версии @next.Version</a></p>
+                    <a href="@VersionUrl(next.Id)">Перейти к версии @next.Version</a>
                 }
                 else if (!CanGenerate)
                 {
+                    <AgentModel Settings="_agent" ExternalNotice="Для закрытого проекта и версий, созданных локально, выберите локальную модель в настройках OpenCode." />
                     <a href="@($"settings?tab=opencode&boardId={BoardId}")">Настройки OpenCode</a>
                 }
-                else if (_draft is not null)
+                else
                 {
-                    <div class="spec-actions">
-                        <DsButton Size="md" Busy="@(_busy == Work.Save)" Disabled="@Busy" OnClick="Save">Сохранить версию</DsButton>
-                        <DsButton Variant="secondary" Disabled="@Busy" OnClick="DiscardDraft">Отменить правки</DsButton>
-                    </div>
-                }
-                else if (_spec is not null && Permissions.CanCreateTask(Access.For(BoardId)))
-                {
-                    <div class="spec-actions">
-                        <DsButton Icon="list" Busy="@(_busy == Work.Plan)" Disabled="@Busy" OnClick="Preview">Предложить задачи</DsButton>
-                        @if (_busy == Work.Plan)
+                    @if (_draft is { Iteration: >= 3 })
+                    {
+                        <p role="status">Для следующего уточнения сохраните версию.</p>
+                    }
+                    else
+                    {
+                        <div class="spec-question">
+                            <textarea id="spec-question" rows="2" maxlength="4000" readonly="@Busy"
+                                      aria-label="@(Markdown is null ? "Что нужно разработать?" : "Что уточнить в ТЗ?")"
+                                      @bind="_question" @bind:event="oninput" @onkeydown="OnQuestionKeyDown"
+                                      placeholder="@(Markdown is null ? "Что нужно разработать?" : "Что уточнить в ТЗ?")"></textarea>
+                            <div class="spec-tools">
+                                <AgentRunPicker @key="BoardId" BoardId="BoardId" Settings="_agent" @bind-Value="_selection" Disabled="Busy" />
+                                @if (_busy is Work.Draft or Work.Diagram or Work.Plan)
+                                {
+                                    <button type="button" class="spec-send" aria-label="Остановить" title="Остановить" @onclick="Cancel">
+                                        <svg viewBox="0 0 16 16" aria-hidden="true"><rect fill="currentColor" x="3" y="3" width="10" height="10" rx="2" /></svg>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="spec-send" aria-label="@SubmitLabel" title="@($"{SubmitLabel} (Ctrl+Enter)")"
+                                            disabled="@(!CanSubmit)" @onclick="Generate">
+                                        <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M8 13V3m-5 5 5-5 5 5" />
+                                        </svg>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                        @if (_busy is Work.Draft or Work.Diagram or Work.Plan)
                         {
-                            <DsButton Variant="secondary" OnClick="Cancel">Остановить</DsButton>
+                            <div class="spec-note" role="status">@(_busy switch
+                            {
+                                Work.Plan => "Предлагаю задачи…",
+                                Work.Diagram => "Строю схему…",
+                                _ => "Готовлю черновик…"
+                            })</div>
                         }
-                        else
-                        {
-                            <span class="spec-note">Перед созданием вы выберете задачи.</span>
-                        }
-                    </div>
+                    }
+                    @if (_draft is not null)
+                    {
+                        <div class="spec-actions">
+                            <DsButton Size="sm" Busy="@(_busy == Work.Save)" Disabled="@Busy" OnClick="Save">Сохранить версию</DsButton>
+                            <DsButton Size="sm" Variant="secondary" Disabled="@Busy" OnClick="DiscardDraft">Отменить правки</DsButton>
+                        </div>
+                    }
+                    else if (_spec is not null)
+                    {
+                        <div class="spec-outputs" aria-label="Действия с сохранённой версией" role="group">
+                            @if (Permissions.CanCreateTask(Access.For(BoardId)))
+                            {
+                                <button type="button" disabled="@Busy" @onclick="Preview">
+                                    <Icon Name="list" Size="16" />Предложить задачи
+                                </button>
+                            }
+                            <button type="button" disabled="@Busy" @onclick="BuildDiagram">
+                                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35">
+                                    <rect x="5.5" y="1" width="5" height="4" rx="1" />
+                                    <rect x="1" y="11" width="5" height="4" rx="1" />
+                                    <rect x="10" y="11" width="5" height="4" rx="1" />
+                                    <path d="M8 5v3m-4.5 3V8h9v3" />
+                                </svg>
+                                Построить диаграмму
+                            </button>
+                        </div>
+                    }
                 }
 
                 @if (Markdown is not null)
@@ -96,81 +145,52 @@
                             <ul>@foreach (var note in Remarks) { <li>@note</li> }</ul>
                         </section>
                     }
-                    <section>
-                        <h3>Источники</h3>
-                        @if (Sources.Count == 0)
-                        {
-                            <p class="spec-note">Подходящих материалов в проекте нет.</p>
-                        }
-                        @for (var index = 0; index < Sources.Count; index++)
-                        {
-                            var source = Sources[index];
-                            <div class="spec-source">
-                                <span>
-                                    <strong>@(index + 1).</strong>
-                                    @if (TaskUrl(source.Url) is { } url)
-                                    {
-                                        <a href="@url" target="_blank" rel="noopener noreferrer">@source.Title</a>
-                                    }
-                                    else
-                                    {
-                                        @source.Title
-                                    }
-                                </span>
-                                <code title="@source.Revision">@source.Revision[..Math.Min(12, source.Revision.Length)]</code>
-                            </div>
-                        }
-                    </section>
-                }
-
-                @if (_plan is null && CanGenerate && NextVersion is null)
-                {
-                    @if (_draft is { Iteration: >= 3 })
+                    @if (Sources.Count > 0)
                     {
-                        <p class="spec-note">Выполнены три уточнения. Сохраните версию, чтобы продолжить работу над ней.</p>
-                    }
-                    else
-                    {
-                        <div class="spec-question">
-                            <label for="spec-question">@(Markdown is null ? "Что нужно разработать?" : "Что уточнить в ТЗ?")</label>
-                            <textarea id="spec-question" rows="@(Markdown is null ? 5 : 3)" maxlength="4000" disabled="@Busy"
-                                      @bind="_question" @bind:event="oninput"
-                                      placeholder="@(Markdown is null ? "Опишите цель, участников и ожидаемый результат" : "Укажите, какие требования изменить или дополнить")"></textarea>
-                            <div class="spec-actions">
-                                @if (_busy == Work.Draft)
-                                {
-                                    <DsButton Variant="secondary" OnClick="Cancel">Остановить</DsButton>
-                                }
-                                <DsButton Icon="send" OnClick="Generate" Busy="@(_busy == Work.Draft)"
-                                          Disabled="@(Busy || string.IsNullOrWhiteSpace(_question))">
-                                    @(Markdown is null ? "Создать черновик" : "Уточнить ТЗ")
-                                </DsButton>
-                            </div>
-                        </div>
+                        <section>
+                            <h3>Источники</h3>
+                            @for (var index = 0; index < Sources.Count; index++)
+                            {
+                                var source = Sources[index];
+                                <div class="spec-source">
+                                    <span>
+                                        <strong>@(index + 1).</strong>
+                                        @if (TaskUrl(source.Url) is { } url)
+                                        {
+                                            <a href="@url" target="_blank" rel="noopener noreferrer">@source.Title</a>
+                                        }
+                                        else
+                                        {
+                                            @source.Title
+                                        }
+                                    </span>
+                                    <code title="@source.Revision">@source.Revision[..Math.Min(12, source.Revision.Length)]</code>
+                                </div>
+                            }
+                        </section>
                     }
                 }
             </main>
 
-            <aside aria-label="История версий">
-                <div class="spec-row">
-                    <h3>Мои версии</h3>
-                    @if (_spec is not null)
+            @if (_versions.Count > 0)
+            {
+                <aside aria-label="История версий">
+                    <div class="spec-row">
+                        <h3>Мои версии</h3>
+                        @if (_spec is not null)
+                        {
+                            <a class="ds-btn secondary sm" href="@($"boards/{BoardId}/specs")"><Icon Name="plus" Size="15" />Новое ТЗ</a>
+                        }
+                    </div>
+                    @foreach (var version in _versions)
                     {
-                        <a class="ds-btn secondary sm" href="@($"boards/{BoardId}/specs")"><Icon Name="plus" Size="15" />Новое ТЗ</a>
+                        <a class="spec-version" href="@VersionUrl(version.Id)" aria-current="@(version.Id == SpecId ? "page" : null)">
+                            <span>@version.Title</span>
+                            <span class="spec-note">Версия @version.Version · @Ru.Date(version.CreatedAt)</span>
+                        </a>
                     }
-                </div>
-                @if (_versions.Count == 0)
-                {
-                    <p class="spec-note">Сохраните черновик, и первая версия появится здесь.</p>
-                }
-                @foreach (var version in _versions)
-                {
-                    <a class="spec-version" href="@VersionUrl(version.Id)" aria-current="@(version.Id == SpecId ? "page" : null)">
-                        <span>@version.Title</span>
-                        <span class="spec-note">Версия @version.Version · @Ru.Date(version.CreatedAt)</span>
-                    </a>
-                }
-            </aside>
+                </aside>
+            }
         </div>
     }
 </div>

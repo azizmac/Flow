@@ -1,9 +1,11 @@
 using System.Text;
 using Flow.Client.Markdown;
+using Flow.Client.Services;
 using Flow.Shared.Contracts.Agents;
 using Flow.Shared.Contracts.Ai;
 using Flow.Shared.Contracts.Boards;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
 namespace Flow.Client.Pages;
@@ -13,7 +15,7 @@ public partial class Specs
     [Parameter] public Guid BoardId { get; set; }
     [Parameter] public Guid? SpecId { get; set; }
 
-    private enum Work { None, Load, Draft, Save, Plan }
+    private enum Work { None, Load, Draft, Save, Plan, Diagram }
 
     private BoardResponse? _board;
     private AgentSettingsResponse? _agent;
@@ -21,6 +23,8 @@ public partial class Specs
     private AiSpecResponse? _spec;
     private AiDraftResponse? _draft;
     private AiPlanResponse? _plan;
+    private AiDiagramResponse? _diagram;
+    private AgentRunSelection _selection;
     private Work _busy;
     private CancellationTokenSource? _pending;
     private string? _error;
@@ -37,12 +41,11 @@ public partial class Specs
     private string DownloadName => _draft is not null ? $"{_board!.Key}-draft.md" : $"{_board!.Key}-v{_spec!.Version}.md";
     private AiSpecSummary? NextVersion => SpecId is { } id ? _versions.FirstOrDefault(x => x.ParentId == id) : null;
     private bool Busy => _busy != Work.None;
+    private string SubmitLabel => Markdown is null ? "Создать черновик" : "Уточнить ТЗ";
+    private bool CanSubmit => CanGenerate && !Busy && !string.IsNullOrWhiteSpace(_question) && _draft is not { Iteration: >= 3 };
     private bool RequiresLocal => _board?.Visibility == BoardVisibility.Private || _spec?.Mode == AgentMode.Local;
     private bool CanGenerate => _agent is { Mode: AgentMode.Local, LocalModel: not null } ||
         _agent is { Mode: AgentMode.Subscription, SubscriptionModel: not null } && !RequiresLocal;
-    private string SubscriptionNotice => RequiresLocal
-        ? "Для закрытого проекта и версий, созданных локально, выберите локальную модель в настройках OpenCode."
-        : "Внешний провайдер получит запрос, фрагменты задач, черновик или текст ТЗ и названия типов задач.";
 
     private string VersionUrl(Guid id) => $"boards/{BoardId}/specs/{id}";
 
@@ -59,6 +62,7 @@ public partial class Specs
     private Task Load()
     {
         Cancel();
+        if (_board?.Id != BoardId || SpecId is null) _selection = default;
         _board = null;
         _agent = null;
         _spec = null;
@@ -106,9 +110,14 @@ public partial class Specs
         });
     }
 
+    private Task OnQuestionKeyDown(KeyboardEventArgs args) =>
+        (args.CtrlKey || args.MetaKey) && args.Key == "Enter" && !args.Repeat && CanSubmit
+            ? Generate() : Task.CompletedTask;
+
     private Task Generate() => Run(Work.Draft, async token =>
     {
-        var request = new AiDraftRequest(BoardId, _question.Trim(), SpecId, _draft?.DraftToken, _agent!.Mode);
+        var request = new AiDraftRequest(BoardId, _question.Trim(), SpecId, _draft?.DraftToken, _agent!.Mode,
+            _selection.Model, _selection.Variant);
         var result = await Api.DraftSpec(request, token);
         token.ThrowIfCancellationRequested();
         if (result.Value is not null)
@@ -131,10 +140,19 @@ public partial class Specs
 
     private Task Preview() => Run(Work.Plan, async token =>
     {
-        var result = await Api.DecomposeSpec(_spec!.Id, new(BoardId, _agent!.Mode), token);
+        var result = await Api.DecomposeSpec(_spec!.Id, new(BoardId, _agent!.Mode, _selection.Model, _selection.Variant), token);
         token.ThrowIfCancellationRequested();
         _plan = result.Value;
         _error = result.Error;
+    });
+
+    private Task BuildDiagram() => Run(Work.Diagram, async token =>
+    {
+        var result = await Api.GenerateDiagram(_spec!.Id, new(BoardId, _agent!.Mode, _selection.Model, _selection.Variant), token);
+        token.ThrowIfCancellationRequested();
+        _diagram = result.Value;
+        _error = result.Error;
+        _scrollTarget = _diagram is null ? "spec-top" : "diagram-title";
     });
 
     private void DiscardDraft()
@@ -143,6 +161,7 @@ public partial class Specs
         _question = "";
         _draft = null;
         _plan = null;
+        _diagram = null;
         RenderDocument();
         _scrollTarget = null;
     }
@@ -155,9 +174,10 @@ public partial class Specs
             : null;
     }
 
-    private void ClosePlan()
+    private void ClosePreview()
     {
         _plan = null;
+        _diagram = null;
         _scrollTarget = "spec-top";
     }
 

@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using AgentModelCatalogResponse = Flow.Shared.Contracts.Agents.AgentModelCatalogResponse;
 using Expected = Flow.Shared.Contracts.Agents.AgentMode;
 
 namespace Flow.Api.Tests;
@@ -20,21 +21,36 @@ namespace Flow.Api.Tests;
 [Collection(ApiCollection.Name)]
 public sealed class AiSpecApiTests(ApiFixture api)
 {
-    private sealed class Model : IFlowAgentClient
+    private sealed class Model : IFlowAgentClient, IAgentModelCatalog
     {
         public List<FlowAgentRequest> Calls { get; } = [];
         public string? Override { get; set; }
+        public Task<AgentModelCatalogResponse> GetAsync(CancellationToken token) =>
+            Task.FromResult(new AgentModelCatalogResponse([
+                new(Expected.Local, "local/small", ["low"]),
+                new(Expected.Subscription, "cloud/large", ["low"]),
+                new(Expected.Subscription, "cloud/selected", ["low", "high"])
+            ], false));
+
         public Task<OpenCodeAnswer> AskAsync(FlowAgentRequest request, CancellationToken token)
         {
             Calls.Add(request);
-            var text = Override ?? (request.Question.StartsWith("Разложи") ? """
-                {"items":[
-                  {"key":"parent","title":"Приём","description":"Доступен оператору","section":2,"type":1},
-                  {"key":"child","title":"Проверка","description":"Уточнить адрес","section":2,"type":3,"parentKey":"parent"},
-                  {"key":"other","title":"Доставка","description":"Рассчитать срок","section":2,"type":3}]}
-                """ : """
-                {"title":"Возврат","sections":[{"heading":"Сценарий","text":"Сохранить номер.","sources":[1]}],"remarks":["Как проверить адрес?"]}
-                """);
+            var text = Override ?? (request.Question switch
+            {
+                var s when s.StartsWith("Построй") => """
+                    {"nodes":[{"id":"a","label":"Заявка"},{"id":"b","label":"Проверка"}],
+                     "edges":[{"from":"a","to":"b","label":null},{"from":"b","to":"a","label":"Уточнить"}]}
+                    """,
+                var s when s.StartsWith("Разложи") => """
+                    {"items":[
+                      {"key":"parent","title":"Приём","description":"Доступен оператору","section":2,"type":1},
+                      {"key":"child","title":"Проверка","description":"Уточнить адрес","section":2,"type":3,"parentKey":"parent"},
+                      {"key":"other","title":"Доставка","description":"Рассчитать срок","section":2,"type":3}]}
+                    """,
+                _ => """
+                    {"title":"Возврат","sections":[{"heading":"Сценарий","text":"Сохранить номер.","sources":[1]}],"remarks":["Как проверить адрес?"]}
+                    """
+            });
             return Task.FromResult(new OpenCodeAnswer("test", text));
         }
     }
@@ -43,9 +59,15 @@ public sealed class AiSpecApiTests(ApiFixture api)
         api.Factory.WithWebHostBuilder(builder =>
         {
             if (root != null) builder.UseSetting("Repositories:WorkspaceRoot", root);
+            builder.UseSetting("OpenCode:CustomLocalProvider", "local");
+            builder.UseSetting("OpenCode:ModelId", "small");
             builder.UseSetting("OpenCode:SubscriptionProviderId", "cloud");
             builder.UseSetting("OpenCode:SubscriptionModelId", "large");
-            builder.ConfigureTestServices(services => services.AddSingleton<IFlowAgentClient>(model));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<IFlowAgentClient>(model);
+                services.AddSingleton<IAgentModelCatalog>(model);
+            });
         });
 
     private static HttpClient Client(WebApplicationFactory<Program> server, Guid? actor = null)
@@ -85,6 +107,65 @@ public sealed class AiSpecApiTests(ApiFixture api)
     {
         var draft = await Post<AiDraftResponse>(client, Specs, new AiDraftRequest(board, "Возврат", parent));
         return await Post<AiSpecResponse>(client, Specs + "/save", new AiSaveRequest(board, draft.DraftToken));
+    }
+
+    [Fact]
+    public async Task Selection_Applies_To_Each_Spec_Action_And_Audit_Records_The_Effective_Model()
+    {
+        var model = new Model();
+        await using var server = Server(model);
+        using var client = Client(server);
+        var profile = new AgentProfile(AgentMode.Subscription, "cloud/selected", "high");
+        var board = (await Project("AISELECT", b => b.SetAgentProfile(profile))).Id;
+        var ask = new AiDraftRequest(board, "Возврат", ExpectedMode: Expected.Subscription, Model: profile.Model);
+        var draft = await Post<AiDraftResponse>(client, Specs, ask);
+        var refined = await Post<AiDraftResponse>(client, Specs, ask with
+        {
+            Question = "Уточнить", DraftToken = draft.DraftToken, Model = "cloud/large", Variant = "low"
+        });
+        var saved = await Post<AiSpecResponse>(client, Specs + "/save", new AiSaveRequest(board, refined.DraftToken));
+        var path = $"{Specs}/{saved.Id}";
+        var plan = await Post<AiPlanResponse>(client, path + "/decompose",
+            new AiPlanRequest(board, Expected.Subscription, Variant: "low"));
+        var graph = await Post<AiDiagramResponse>(client, path + "/diagram",
+            new AiDiagramRequest(board, Expected.Subscription, "cloud/large"));
+
+        Assert.Equal(["a", "b"], graph.Nodes.Select(n => n.Id));
+        Assert.Equal(new AiDiagramEdge("a", "b", null), graph.Edges[0]);
+        Assert.Equal(new AiDiagramEdge("b", "a", "Уточнить"), graph.Edges[1]);
+        Assert.Contains("Сохранить номер.", model.Calls.Last().Question);
+        Assert.All(model.Calls, call => Assert.Equal(AgentMode.Subscription, call.Mode));
+        Assert.Equal(["cloud/selected", "cloud/large", "cloud/selected", "cloud/large"], model.Calls.Select(c => c.Model));
+        Assert.Equal([null, "low", "low", null], model.Calls.Select(c => c.Variant));
+        await using var scope = api.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlowDbContext>();
+        Assert.Equal(profile, (await db.Boards.SingleAsync(b => b.Id == board)).GetAgentProfile());
+        Assert.Equal("cloud/large [low]", (await db.AiSpecs.SingleAsync(s => s.BoardId == board)).Model);
+        var storedPlan = await db.AiPlans.SingleAsync(p => p.SpecId == saved.Id);
+        Assert.Equal(plan.PlanId, storedPlan.Id);
+        Assert.Equal("cloud/selected [low]", storedPlan.Model);
+        Assert.Equal(AiPlanState.Reviewed, storedPlan.State);
+        Assert.Single(await db.TaskItems.Where(t => t.BoardId == board).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Invalid_Model_Variant_Or_Mode_Is_Rejected_Before_Contacting_The_Agent()
+    {
+        var model = new Model();
+        await using var server = Server(model);
+        using var client = Client(server);
+        var board = (await Project("AIREJECT")).Id;
+        var saved = await Version(client, board);
+        var path = $"{Specs}/{saved.Id}";
+        var ask = new AiDraftRequest(board, "Возврат", Model: "cloud/large", Variant: "low");
+        using var crossMode = await client.PostAsJsonAsync(Specs, ask);
+        using var unknown = await client.PostAsJsonAsync(Specs, ask with { Model = "local/missing" });
+        using var badPlan = await client.PostAsJsonAsync(path + "/decompose", new AiPlanRequest(board, Variant: "high"));
+        using var badGraph = await client.PostAsJsonAsync(path + "/diagram",
+            new AiDiagramRequest(board, Model: "local/small", Variant: "high"));
+        using var stale = await client.PostAsJsonAsync(path + "/diagram", new AiDiagramRequest(board, Expected.Subscription));
+        Assert.All(new[] { crossMode, unknown, badPlan, badGraph, stale }, r => Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode));
+        Assert.Single(model.Calls);
     }
 
     [Fact]
@@ -148,6 +229,8 @@ public sealed class AiSpecApiTests(ApiFixture api)
         var second = await Version(client, board, first.Id);
         Assert.Equal(2, second.Version);
         Assert.Equal(first.Id, second.ParentId);
+        using var staleDiagram = await client.PostAsJsonAsync($"{Specs}/{first.Id}/diagram", new AiDiagramRequest(board));
+        Assert.Equal(HttpStatusCode.Conflict, staleDiagram.StatusCode);
         Assert.Equal(first.Markdown, (await client.GetFromJsonAsync<AiSpecResponse>($"{Specs}/{first.Id}?boardId={board}"))!.Markdown);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"{Specs}/{first.Id}/apply",
             new AiApplyRequest(board, 1, plan.PlanId, ["parent"], Guid.NewGuid()))).StatusCode);
@@ -221,6 +304,8 @@ public sealed class AiSpecApiTests(ApiFixture api)
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Specs, new AiDraftRequest(board, "Возврат"))).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{Specs}/{first.Id}/decompose",
                 new AiPlanRequest(board, Expected.Subscription))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"{Specs}/{first.Id}/diagram",
+                new AiDiagramRequest(board, Expected.Subscription, "cloud/large"))).StatusCode);
             Assert.Single(model.Calls);
             var request = new AiDraftRequest(board, "Возврат", ExpectedMode: Expected.Subscription);
             var draft = await Post<AiDraftResponse>(client, Specs, request);
@@ -255,16 +340,51 @@ public sealed class AiSpecApiTests(ApiFixture api)
         var apply = new AiApplyRequest(board, 1, plan.PlanId, ["parent"], Guid.NewGuid());
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{path}?boardId={board}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync(path + "/apply", apply)).StatusCode);
+        var diagram = new AiDiagramRequest(board);
+        using var otherActor = await admin.PostAsJsonAsync(path + "/diagram", diagram);
+        Assert.Equal(HttpStatusCode.NotFound, otherActor.StatusCode);
         await Change(db => db.PermissionSets.Single(s => s.Id == set.Id)
             .Update(set.Name, null, [ProjectPermission.RunAgent]));
+        await Post<AiDiagramResponse>(author, path + "/diagram", diagram);
         Assert.Equal(HttpStatusCode.Forbidden, (await author.PostAsJsonAsync(path + "/apply", apply)).StatusCode);
         await Change(db => db.BoardMembers.Remove(db.BoardMembers.Single(m => m.BoardId == board)));
+        using var revoked = await author.PostAsJsonAsync(path + "/diagram", diagram);
+        Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await author.PostAsJsonAsync(path + "/apply", apply)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await author.GetAsync($"{path}?boardId={board}")).StatusCode);
         await using var scope = api.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FlowDbContext>();
         Assert.Single(await db.TaskItems.Where(t => t.BoardId == board).ToListAsync());
         Assert.False(await db.AiPlanApplications.AnyAsync(a => a.BoardId == board));
+    }
+
+    [Fact]
+    public async Task Diagram_Rejects_Invalid_Keys_References_Duplicates_Labels_And_Oversized_Graphs()
+    {
+        var model = new Model();
+        await using var server = Server(model);
+        using var client = Client(server);
+        var board = (await Project("AIGRAPH")).Id;
+        var saved = await Version(client, board);
+        var a = new AiDiagramNode("a", "Старт");
+        var b = new AiDiagramNode("b", "Финиш");
+        var edge = new AiDiagramEdge("a", "b", null);
+        var nodes = Enumerable.Range(1, 13).Select(i => new AiDiagramNode($"n{i}", "Шаг")).ToArray();
+        var edges = nodes.Take(5).SelectMany(n => nodes.Take(5).Select(m => new AiDiagramEdge(n.Id, m.Id, null)));
+        foreach (var invalid in new AiDiagramResponse[]
+        {
+            new([a], [edge with { To = "a" }]), new([a, b], []), new([a, b, a], [edge]),
+            new([a, b, new("bad id", "Шаг")], [edge]), new([a, b], [edge, edge]),
+            new([a, b], [edge with { To = "missing" }]),
+            new([a, b with { Label = "<script>" }], [edge]),
+            new([a, b], [edge with { Label = new string('x', 49) }]),
+            new([a, b, .. nodes], [edge]), new(nodes.Take(5).ToArray(), edges.Take(21).ToArray())
+        })
+        {
+            model.Override = JsonSerializer.Serialize(invalid);
+            using var result = await client.PostAsJsonAsync($"{Specs}/{saved.Id}/diagram", new AiDiagramRequest(board));
+            Assert.Equal(HttpStatusCode.BadGateway, result.StatusCode);
+        }
     }
 
     [Fact]

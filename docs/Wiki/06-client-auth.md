@@ -356,7 +356,9 @@ Views страниц — чистый HTML + model binding (`Login.cshtml`, `Cha
 Проверки см. в [InvitationTests](../../tests/Flow.Auth.Tests/InvitationTests.cs).
 
 Экран [Specs](../../src/Flow.Client/Pages/Specs.razor) открывается в меню проекта при наличии
-`RunAgent`. Описание прав, источников, версий и ограничений см. в [разделе 07](07-ai-specs.md).
+`RunAgent`. [AgentRunPicker](../../src/Flow.Client/Components/AgentRunPicker.razor) позволяет менять модель и уровень
+для черновика, уточнений, декомпозиции и схемы. [SpecDiagram](../../src/Flow.Client/Components/SpecDiagram.razor)
+показывает переходы и формирует файл draw.io локально. Права, источники и версии описаны в [разделе 07](07-ai-specs.md).
 
 ## Соседние страницы
 

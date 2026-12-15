@@ -1,13 +1,15 @@
-// Локальный каталог OpenCode v2. Тест не создаёт сессий и не обращается к провайдерам.
+// Локальный сервер OpenCode v2. Тестовые сессии не обращаются к провайдерам.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { once } = require('node:events');
 const { createServer } = require('node:http');
+const { specSessions, checkSpecGeneration } = require('./opencode-specs.cjs');
 
 async function serveCatalog() {
     const password = randomUUID();
     const authorization = 'Basic ' + Buffer.from('opencode:' + password).toString('base64');
     const directory = '/workspaces';
+    const sessions = specSessions(directory);
     const model = (providerID, id, ...variants) => ({
         providerID, id, name: id, enabled: true, status: 'active', type: 'chat',
         variants: variants.map((id) => ({ id })),
@@ -16,17 +18,28 @@ async function serveCatalog() {
         model('lmstudio', 'local-test'),
         model('openai', 'gpt-6-astra', 'medium'),
         model('openai', 'gpt-test', 'low', 'high', 'xhigh'),
+        model('openai', 'gpt-chat', 'low', 'high'),
         { ...model('openai', 'disabled-test'), enabled: false },
         model('other', 'unconfigured-test'),
     ];
     let requests = 0;
     let rejected = 0;
     let available = true;
-    const server = createServer((request, response) => {
-        const { pathname, searchParams } = new URL(request.url, 'http://127.0.0.1');
-        if (request.method !== 'GET' || pathname !== '/api/model' ||
-            searchParams.get('types') !== 'chat' || searchParams.get('location[directory]') !== directory ||
-            request.headers.authorization !== authorization) {
+    const server = createServer(async (request, response) => {
+        try {
+            const url = new URL(request.url, 'http://127.0.0.1');
+            assert.ok(request.headers.authorization === authorization);
+            if (url.pathname.startsWith('/api/session')) {
+                const result = await sessions.respond(request, url);
+                response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
+                return;
+            }
+            assert.equal(request.method, 'GET');
+            assert.equal(url.pathname, '/api/model');
+            assert.equal(url.searchParams.get('types'), 'chat');
+            assert.equal(url.searchParams.get('location[directory]'), directory);
+        } catch {
+            // Не выводим тело запроса, данные авторизации и вопросы в журнал.
             rejected++;
             response.writeHead(400).end();
             return;
@@ -56,6 +69,7 @@ async function serveCatalog() {
         verify() {
             assert.ok(requests > 0, 'Flow не запросил каталог OpenCode');
             assert.equal(rejected, 0, 'Неожиданный запрос к OpenCode');
+            sessions.verify();
         },
         close() {
             server.close();
@@ -113,7 +127,7 @@ async function checkOpenCodeSettings({ page, board, catalog }) {
     await field('Проект').waitFor();
     if (!(await field('Проект').inputValue()).includes('Стенд Git')) await choose('Проект', 'Стенд Git');
     await selected('Режим OpenCode', 'Локальная модель');
-    await settings.getByText('Для этой модели выбор уровня рассуждения недоступен.').waitFor();
+    assert.ok(await field('Уровень рассуждения').isDisabled());
     await choose('Режим OpenCode', 'По подписке');
     await settings.getByRole('alert').filter({ hasText: 'внешнему провайдеру' }).waitFor();
     await choose('Модель', 'openai/gpt-test');
@@ -162,10 +176,13 @@ async function checkOpenCodeSettings({ page, board, catalog }) {
     await settings.getByText(/OpenCode не вернул полный список/).waitFor({ state: 'hidden' });
     await profile('Стенд Git', 'High');
     assert.equal(await page.locator('#blazor-error-ui').isVisible(), false);
-    catalog.verify();
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     console.log('OpenCode model, High/Low, project isolation, reload, repositories and 320px layout OK');
+    await checkSpecGeneration(page, board);
+    await page.goto(`/settings?tab=opencode&boardId=${board}`);
+    await profile('Стенд Git', 'High');
+    catalog.verify();
 }
 
 module.exports = { serveCatalog, checkOpenCodeSettings };

@@ -1,0 +1,109 @@
+@implements IDisposable
+@inject IFlowApi Api
+
+<div class="run-picker" role="group" aria-label="Модель для работы с ТЗ">
+    <div class="run-choice run-model" title="@ModelTitle">
+        <span aria-hidden="true">@ModelLabel(Value.Model)</span>
+        <DsSelect T="string" AriaLabel="Модель" Compact="true" Value="@(Value.Model ?? string.Empty)"
+                  ValueChanged="ChooseModel" ToStringFunc="ModelLabel" Disabled="@(Disabled || _loading || _models.Count == 0)">
+            <MudSelectItem T="string" Value="@string.Empty">Как в проекте</MudSelectItem>
+            @foreach (var model in _models)
+            {
+                <MudSelectItem T="string" Value="@model.Model">@model.Model</MudSelectItem>
+            }
+        </DsSelect>
+    </div>
+    <div class="run-choice run-level" title="@LevelTitle">
+        <span aria-hidden="true">@LevelLabel(Level)</span>
+        <DsSelect T="string" AriaLabel="Уровень рассуждения" Compact="true" Value="@Level"
+                  ValueChanged="ChooseLevel" ToStringFunc="LevelLabel" Disabled="@(Disabled || _loading || Variants.Count == 0)">
+            @if (EffectiveModel == AgentDisplay.Model(Settings))
+            {
+                <MudSelectItem T="string" Value="@ProjectLevel">Как в проекте</MudSelectItem>
+            }
+            <MudSelectItem T="string" Value="@string.Empty">По умолчанию</MudSelectItem>
+            @foreach (var variant in Variants)
+            {
+                <MudSelectItem T="string" Value="@variant">@AgentDisplay.Variant(variant)</MudSelectItem>
+            }
+        </DsSelect>
+    </div>
+    @if (_notice is not null)
+    {
+        <div class="run-note" role="status">
+            @_notice
+            <button type="button" class="icon-lnk" disabled="@(Disabled || _loading)" @onclick="Load">Обновить список</button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid BoardId { get; set; }
+    [Parameter, EditorRequired] public AgentSettingsResponse Settings { get; set; } = default!;
+    [Parameter] public AgentRunSelection Value { get; set; }
+    [Parameter] public EventCallback<AgentRunSelection> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private const string ProjectLevel = "#project";
+    private readonly CancellationTokenSource _lifetime = new();
+    private IReadOnlyList<AgentModelOption> _models = [];
+    private bool _loading;
+    private string? _notice;
+
+    private string? EffectiveModel => Value.Model ?? AgentDisplay.Model(Settings);
+    private string Level => Value.Model is null ? ProjectLevel : Value.Variant ?? string.Empty;
+    private IReadOnlyList<string> Variants => _models.FirstOrDefault(m => m.Model == EffectiveModel)?.Variants ?? [];
+    private string ModelTitle => $"Модель для этого ТЗ · {EffectiveModel}" + (Value.Model is null ? " (как в проекте)" : "");
+    private string LevelTitle => !_loading && _notice is null && Variants.Count == 0
+        ? "Для этой модели выбор уровня недоступен"
+        : "Уровень рассуждения · " + AgentDisplay.Variant(Value.Model is null ? Settings.Variant : Value.Variant);
+    private string ModelLabel(string? model)
+    {
+        var name = string.IsNullOrEmpty(model) ? AgentDisplay.Model(Settings) : model;
+        return name is null ? "Модель" : name[(name.IndexOf('/') + 1)..];
+    }
+
+    private string LevelLabel(string? level)
+    {
+        var variant = level == ProjectLevel ? Settings.Variant : level;
+        return string.IsNullOrEmpty(variant) ? "Авто" : AgentDisplay.Variant(variant);
+    }
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        if (_loading || Disabled) return;
+        var ct = _lifetime.Token;
+        _loading = true;
+        try
+        {
+            var result = await Api.GetAgentRunModels(BoardId, ct);
+            if (ct.IsCancellationRequested) return;
+            if (!result.Ok)
+            {
+                _notice = "Не удалось загрузить список моделей.";
+                return;
+            }
+            _models = result.Value!.Models.Where(m => m.Mode == Settings.Mode).ToList();
+            _notice = result.Value.IsFallback ? "Доступен только резервный список моделей." : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task ChooseModel(string? model) => ValueChanged.InvokeAsync(
+        string.IsNullOrEmpty(model) ? default : new AgentRunSelection(model, null));
+
+    private Task ChooseLevel(string? variant) => ValueChanged.InvokeAsync(
+        variant == ProjectLevel ? default : new AgentRunSelection(EffectiveModel, string.IsNullOrEmpty(variant) ? null : variant));
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

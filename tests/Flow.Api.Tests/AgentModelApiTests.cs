@@ -185,7 +185,14 @@ public sealed class AgentModelApiTests(ApiFixture api)
 
             using var forbiddenModels = await member.GetAsync($"/api/agents/boards/{first.Id}/models");
             Assert.Equal(HttpStatusCode.Forbidden, forbiddenModels.StatusCode);
+            using var forbiddenRunModels = await member.GetAsync($"/api/agents/boards/{second.Id}/run-models");
+            Assert.Equal(HttpStatusCode.Forbidden, forbiddenRunModels.StatusCode);
             Assert.Equal(0, server.CatalogReads);
+            // Участник может запускать модель в первом проекте. Подписка второго ему недоступна.
+            var localOnly = await member.GetFromJsonAsync<AgentModelCatalogResponse>($"/api/agents/boards/{first.Id}/run-models");
+            Assert.Empty(localOnly!.Models);
+            var cloudOnly = await owner.GetFromJsonAsync<AgentModelCatalogResponse>($"/api/agents/boards/{second.Id}/run-models");
+            Assert.Equal("cloud/other", Assert.Single(cloudOnly!.Models).Model);
             var catalog = await owner.GetFromJsonAsync<AgentModelCatalogResponse>($"/api/agents/boards/{second.Id}/models");
             Assert.False(catalog!.IsFallback);
             var option = Assert.Single(catalog.Models);

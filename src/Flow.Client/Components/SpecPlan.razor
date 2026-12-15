@@ -19,10 +19,6 @@
     else
     {
         <h3 id="plan-title">План задач</h3>
-        @if (Plan.Items.Any(item => item.ParentKey is not null))
-        {
-            <p>При выборе подзадачи добавится её родитель. Снимите отметку с родителя, чтобы исключить всю группу.</p>
-        }
         @foreach (var item in Plan.Items)
         {
             var selected = _selected.Contains(item.Key);
@@ -46,7 +42,7 @@
                     <p>@item.Description</p>
                     @if (item.RequiredFields.Count > 0)
                     {
-                        <div class="plan-meta">Заполните обязательные поля (@string.Join(", ", item.RequiredFields)).</div>
+                        <div class="plan-meta">Обязательные поля · @string.Join(", ", item.RequiredFields)</div>
                     }
                     @if (selected && (custom.Count > 0 || required.Count > 0))
                     {

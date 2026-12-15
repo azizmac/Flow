@@ -54,11 +54,13 @@ public interface IFlowApi
     Task<ApiResult<bool>> SynchronizeGitRepository(Guid boardId, Guid repositoryId, CancellationToken ct = default);
     Task<ApiResult<AgentSettingsResponse>> GetAgentSettings(Guid boardId, CancellationToken ct = default);
     Task<ApiResult<AgentModelCatalogResponse>> GetAgentModels(Guid boardId, CancellationToken ct = default);
+    Task<ApiResult<AgentModelCatalogResponse>> GetAgentRunModels(Guid boardId, CancellationToken ct = default);
     Task<ApiResult<AgentSettingsResponse>> UpdateAgentSettings(Guid boardId, UpdateAgentSettingsRequest request, CancellationToken ct = default);
     Task<ApiResult<AgentTestResponse>> AskAgent(AgentTestRequest request, CancellationToken ct = default);
     Task<ApiResult<TaskRequirementsResponse>> ReviewTaskRequirements(TaskRequirementsRequest request, CancellationToken ct = default);
     // Черновик ТЗ, история версий и подтверждение выбранных задач.
     Task<ApiResult<AiDraftResponse>> DraftSpec(AiDraftRequest request, CancellationToken ct = default);
+    Task<ApiResult<AiDiagramResponse>> GenerateDiagram(Guid specId, AiDiagramRequest request, CancellationToken ct = default);
     Task<ApiResult<AiSpecResponse>> SaveSpec(AiSaveRequest request, CancellationToken ct = default);
     Task<ApiResult<AiSpecResponse>> GetSpec(Guid boardId, Guid specId, CancellationToken ct = default);
     Task<ApiResult<IReadOnlyList<AiSpecSummary>>> GetSpecs(Guid boardId, CancellationToken ct = default);

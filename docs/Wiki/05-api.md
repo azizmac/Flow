@@ -77,7 +77,9 @@ HTTP-клиента, `ApiBaseUrl` и sessionStorage у страниц не ос�
 | Контроллер | Маршруты (метод + путь после /api) | Коды | Право (Application) |
 |---|---|---|---|
 | `AboutController` | GET `about` | 200 | любая роль (актор не требуется) |
-| [AgentsController](../../src/Flow.Api/Controllers/AgentsController.cs) | GET и PUT `agents/boards/{boardId}/settings`, GET `agents/boards/{boardId}/models` | 200/400/403/404 | Чтение настроек по видимости проекта. Каталог моделей и запись требуют `ManageGit`. [Поля и примеры](../OpenCode_setup.md) |
+| [AgentsController](../../src/Flow.Api/Controllers/AgentsController.cs) | GET и PUT `agents/boards/{boardId}/settings`, GET `agents/boards/{boardId}/models` | 200/400/403/404 | Чтение настроек по видимости проекта. Полный каталог и запись требуют `ManageGit`. [Поля и примеры](../OpenCode_setup.md) |
+| `AgentsController` | GET `agents/boards/{boardId}/run-models` | 200/403/404 | `RunAgent`, выбор модели и уровня в пределах режима проекта |
+| [AiController](../../src/Flow.Api/Controllers/Ai/AiController.cs) | POST `ai/specs`, `ai/specs/{id}/decompose`, `ai/specs/{id}/diagram` | 200/400/403/404/409/502 | `RunAgent`, для сохранённой версии проверяются автор и проект. [Контракт и ограничения](07-ai-specs.md) |
 | `AgentsController` | POST `agents/task-requirements`, POST `agents/test` | 200/400/403/404/502 | `RunAgent` в выбранном проекте, подтверждение подписки. Для анализа требований также нужна правка или создание задачи |
 | `AttachmentsController` | GET `tasks/{taskId}/attachments`; POST `tasks/{taskId}/attachments` (**multipart, поле `file`, RequestSizeLimit 64 МБ**); GET `attachments/{id}/content?inline=` (bool!); DELETE `attachments/{id}` | 200; 201/400/403/404/**409** (`DuplicateAttachmentError`); 200 octet-stream/404; 204/403/404 | upload: Member+ (`EnsureCanAttach`); delete: автор или Admin+; чтение — видимость задачи |
 | `AvatarsController` | GET `/avatars/{userId:guid}/{fileName}`; GET `/avatars/{**rest}` → 404 | 200/404 | FallbackPolicy (любая сессия); проверки прав на чтение аватара нет |

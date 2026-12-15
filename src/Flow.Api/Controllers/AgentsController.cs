@@ -23,6 +23,11 @@ public class AgentsController(IMediator mediator, IActorAccessor actor) : Contro
     public Task<AgentModelCatalogResponse> GetModels(Guid boardId, CancellationToken cancellationToken) =>
         mediator.Send(new GetAgentModelsQuery(actor.Require(), boardId), cancellationToken);
 
+    /// <summary>Модели текущего режима проекта для отдельного вопроса или диалога.</summary>
+    [HttpGet("boards/{boardId:guid}/run-models")]
+    public Task<AgentModelCatalogResponse> GetRunModels(Guid boardId, CancellationToken cancellationToken) =>
+        mediator.Send(new GetAgentRunModelsQuery(actor.Require(), boardId), cancellationToken);
+
     /// <summary>Изменяет режим, модель и уровень рассуждения для всех пользователей проекта.</summary>
     [HttpPut("boards/{boardId:guid}/settings")]
     [ProducesResponseType<AgentSettingsResponse>(StatusCodes.Status200OK)]

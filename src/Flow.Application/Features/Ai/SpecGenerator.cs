@@ -101,11 +101,43 @@ internal sealed partial class SpecGenerator(IFlowAgentClient agent)
         markdown.Split('\n').Where(line => line.StartsWith("# ") || line.StartsWith("## "))
             .Select(line => line[(line.IndexOf(' ') + 1)..].TrimEnd()).ToArray();
 
-    public async Task<List<AiPlanItem>> PlanAsync(Board board, string markdown, CancellationToken token)
+    public async Task<AiDiagramResponse> DiagramAsync(AgentProfile profile, string markdown, CancellationToken token)
+    {
+        var diagram = await Ask<AiDiagramResponse>(profile, """
+            Построй диаграмму процесса по сохранённому ТЗ. Покажи основные шаги, условия и переходы.
+            Схема {"nodes":[{"id":"start","label":"Заявка"},{"id":"check","label":"Проверка"}],"edges":[{"from":"start","to":"check","label":null}]}.
+            От 2 до 12 узлов, от 1 до 20 направленных связей. Циклы допустимы.
+            Уникальные id до 48 знаков из латинских букв, цифр, дефиса и подчёркивания.
+            В from и to используй id узлов. Не повторяй пары from и to.
+            Подпись узла до 80 символов, подпись связи до 48 символов или null.
+            """, new { markdown }, token);
+        if (diagram.Nodes is not { Count: >= 2 and <= 12 } || diagram.Edges is not { Count: >= 1 and <= 20 })
+            throw Invalid();
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var nodes = new List<AiDiagramNode>();
+        foreach (var node in diagram.Nodes)
+        {
+            if (node == null || string.IsNullOrEmpty(node.Id) || !KeyPattern().IsMatch(node.Id) || !ids.Add(node.Id))
+                throw Invalid();
+            nodes.Add(node with { Label = Plain(node.Label, 80) });
+        }
+        var pairs = new HashSet<(string From, string To)>();
+        var edges = new List<AiDiagramEdge>();
+        foreach (var edge in diagram.Edges)
+        {
+            if (edge == null || !ids.Contains(edge.From) || !ids.Contains(edge.To) || !pairs.Add((edge.From, edge.To)))
+                throw Invalid();
+            edges.Add(edge with { Label = edge.Label is null ? null : Plain(edge.Label, 48) });
+        }
+        return new AiDiagramResponse(nodes, edges);
+    }
+
+    public async Task<List<AiPlanItem>> PlanAsync(Board board, AgentProfile profile, string markdown, CancellationToken token)
     {
         var types = board.TaskTypes.Where(t => !t.IsArchived).OrderBy(t => t.SortOrder).ThenBy(t => t.Id).ToArray();
         var sections = Sections(markdown);
-        var response = await Ask<Plan>(board.GetAgentProfile(), """
+        var response = await Ask<Plan>(profile, """
             Разложи ТЗ на выполнимые задачи. Верни от 1 до 20 пунктов.
             Схема {"items":[{"key":"start","title":"Название","description":"Действие и проверка","section":2,"type":1,"parentKey":null}]}.
             У каждого пункта уникальный key латиницей. section и type это номера из входных списков.

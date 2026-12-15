@@ -1,0 +1,50 @@
+<section class="spec-diagram" aria-labelledby="diagram-title">
+    <div class="diagram-head">
+        <h3 id="diagram-title" tabindex="-1">Схема процесса</h3>
+        <div class="diagram-actions">
+            <a class="icon-lnk diagram-download" href="@_download" download="process.drawio">Скачать .drawio</a>
+            <button type="button" class="icon-lnk" @onclick="OnClose">Закрыть схему</button>
+        </div>
+    </div>
+    <div class="diagram-flow" role="list" aria-label="Шаги и переходы" style="@GridStyle">
+        @for (var index = 0; index < Diagram.Nodes.Count; index++)
+        {
+            var outgoing = _routes.Where(edge => edge.From == index).OrderByDescending(edge => edge.Direct);
+            <div class="diagram-step" role="listitem" style="grid-row: @(index + 1)">
+                <div class="diagram-node">
+                    <span class="step-number">@(index + 1)</span>
+                    <span>@Diagram.Nodes[index].Label</span>
+                </div>
+                <div class="diagram-links">
+                    @foreach (var edge in outgoing)
+                    {
+                        @if (edge.Direct)
+                        {
+                            <span class="diagram-edge direct" aria-hidden="true"></span>
+                            <span class="diagram-sr">К шагу @(edge.To + 1)</span>
+                            @if (edge.Label is not null)
+                            {
+                                <span>@edge.Label</span>
+                            }
+                        }
+                        else
+                        {
+                            <span class="diagram-branch">
+                                @edge.Label
+                                <span class="branch-target">
+                                    <span aria-hidden="true">@(edge.Returns ? "↶" : "→")</span>
+                                    <span class="diagram-sr">К шагу</span> @(edge.To + 1)
+                                </span>
+                            </span>
+                        }
+                    }
+                </div>
+            </div>
+        }
+        @foreach (var edge in _routes.Where(edge => !edge.Direct))
+        {
+            <span class="diagram-edge @(edge.Returns ? "back" : "jump") @(edge.From == edge.To ? "loop" : "")"
+                  style="@RouteStyle(edge)" aria-hidden="true"></span>
+        }
+    </div>
+</section>

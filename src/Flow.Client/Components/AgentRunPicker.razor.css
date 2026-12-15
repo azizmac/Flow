@@ -1,0 +1,68 @@
+.run-picker {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) max-content;
+    align-items: center;
+    justify-content: start;
+    min-width: 0;
+    flex: 1;
+    gap: 2px;
+    font: var(--fw-medium) 13px/1.35 var(--font-text);
+}
+
+/* Невидимая подпись задаёт ширину по текущему значению. Сам MudSelect остаётся доступен с клавиатуры. */
+.run-choice {
+    position: relative;
+    min-height: 30px;
+    color: var(--text-secondary);
+    border-radius: var(--r-sm);
+}
+.run-model { min-width: 0; max-width: 290px; color: var(--text-primary); }
+.run-level { max-width: 96px; }
+.run-choice > span {
+    display: block;
+    padding-inline: 8px 29px;
+    white-space: nowrap;
+    overflow: hidden;
+    visibility: hidden;
+}
+.run-choice ::deep .ds-field { position: absolute; inset: 0; min-width: 0; }
+.run-choice ::deep .ds-field.sm .ds-field-row {
+    height: 100%;
+    min-height: 0;
+    padding: 0 7px;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    border-radius: var(--r-sm);
+}
+.run-choice ::deep .ds-field.sm .ds-field-row .mud-input {
+    font: inherit;
+    font-size: 13px;
+    color: inherit;
+}
+.run-choice ::deep .ds-field-row .mud-input > :is(input.mud-input-root, div.mud-input-slot) {
+    font: var(--fw-medium) 13px/1.35 var(--font-text);
+    color: inherit;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+}
+.run-choice ::deep .mud-input-adornment-end { margin-left: 4px; }
+.run-choice ::deep .ds-field-row .mud-input-adornment .mud-icon-root { width: 14px; height: 14px; }
+.run-choice:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -1px; }
+.run-note {
+    grid-column: 1 / -1;
+    color: var(--text-secondary);
+    font-size: 12px;
+    padding: 4px 7px;
+}
+.run-note .icon-lnk { color: var(--accent); }
+@media (hover: hover) and (pointer: fine) {
+    .run-choice:not(:has(.mud-disabled)):hover { background: var(--surface-raised); color: var(--text-primary); }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .run-choice { transition: background-color 120ms ease, color 120ms ease; }
+}
+@media (max-width: 820px), (pointer: coarse) {
+    .run-choice, .run-note .icon-lnk { min-height: 44px; }
+}

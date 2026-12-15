@@ -1,0 +1,114 @@
+.spec-diagram {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    border-block: 1px solid var(--border-strong);
+    padding-block: var(--space-4);
+}
+.diagram-head, .diagram-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+.diagram-head { justify-content: space-between; }
+.diagram-head h3 { margin: 0; font: var(--fw-bold) 18px var(--font-display); }
+.diagram-actions { column-gap: var(--space-4); }
+.diagram-actions .icon-lnk { font-size: 13px; }
+.diagram-download { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+.diagram-flow {
+    display: grid;
+    grid-template-columns: min(var(--left), 22%) minmax(0, 1fr) min(var(--right), 22%);
+    max-width: 500px;
+    width: 100%;
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+}
+.diagram-step { grid-column: 2; min-width: 0; }
+.diagram-node {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: 10px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    font: var(--fw-semibold) 14px/22px var(--font-display);
+}
+.step-number {
+    flex: none;
+    width: 22px;
+    border-radius: 50%;
+    color: var(--accent);
+    background: var(--accent-soft);
+    text-align: center;
+    font: var(--fw-semibold) 12px/22px var(--font-mono);
+}
+.diagram-links {
+    position: relative;
+    min-height: 28px;
+    padding: 6px 0 6px 42px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px var(--space-3);
+    font: var(--fw-medium) 13px/1.45 var(--font-text);
+    color: var(--text-secondary);
+}
+.diagram-step:last-of-type .diagram-links:empty { padding: 0; min-height: 0; }
+.branch-target { white-space: nowrap; color: var(--accent); }
+.diagram-edge {
+    pointer-events: none;
+    color: var(--accent);
+    box-sizing: border-box;
+}
+.diagram-edge::after {
+    content: "";
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+}
+.direct { position: absolute; inset: 0 auto 2px 23px; border-left: 2px solid; }
+.direct::after { left: -4.5px; bottom: 0; transform: rotate(45deg); }
+
+/* Полоса соединяет верхние границы строк, смещение выравнивает её с номером шага. */
+.jump, .back {
+    position: relative;
+    transform: translateY(22px);
+    border-block: 1.5px solid;
+}
+.jump {
+    grid-column: 3;
+    justify-self: start;
+    border-right: 1.5px solid;
+    border-radius: 0 8px 8px 0;
+}
+.jump::after { left: 1px; bottom: -4px; transform: rotate(135deg); }
+.back {
+    grid-column: 1;
+    justify-self: end;
+    border-left: 1.5px solid;
+    border-radius: 8px 0 0 8px;
+}
+.back::after { right: 1px; top: -4px; transform: rotate(-45deg); }
+.loop { align-self: start; transform: translateY(12px); height: 20px; }
+.loop::after { top: auto; bottom: -4px; }
+.diagram-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (max-width: 820px) {
+    .spec-diagram { gap: var(--space-2); }
+    .diagram-head { row-gap: 0; }
+    .diagram-actions { justify-content: space-between; flex-grow: 1; }
+    .diagram-actions .icon-lnk { min-height: 44px; }
+}

@@ -1,5 +1,6 @@
 using Flow.Application.Abstractions;
 using Flow.Application.Exceptions;
+using Flow.Application.Features.Agents.Commands;
 using Flow.Application.Security;
 using Flow.Domain.Entities;
 using Flow.Shared.Contracts.Agents;
@@ -12,6 +13,8 @@ namespace Flow.Application.Features.Agents;
 public sealed record GetAgentSettingsQuery(Guid ActorId, Guid BoardId) : IRequest<AgentSettingsResponse>;
 
 public sealed record GetAgentModelsQuery(Guid ActorId, Guid BoardId) : IRequest<AgentModelCatalogResponse>;
+
+public sealed record GetAgentRunModelsQuery(Guid ActorId, Guid BoardId) : IRequest<AgentModelCatalogResponse>;
 
 public sealed record UpdateAgentSettingsCommand(Guid ActorId, Guid BoardId, AgentMode Mode,
     string? Model = null, string? Variant = null) : IRequest<AgentSettingsResponse>;
@@ -26,6 +29,7 @@ internal sealed class AgentSettingsHandler(
     IUnitOfWork unitOfWork)
     : IRequestHandler<GetAgentSettingsQuery, AgentSettingsResponse>,
       IRequestHandler<GetAgentModelsQuery, AgentModelCatalogResponse>,
+      IRequestHandler<GetAgentRunModelsQuery, AgentModelCatalogResponse>,
       IRequestHandler<UpdateAgentSettingsCommand, AgentSettingsResponse>
 {
     public async Task<AgentSettingsResponse> Handle(GetAgentSettingsQuery request, CancellationToken cancellationToken)
@@ -48,6 +52,16 @@ internal sealed class AgentSettingsHandler(
         return await catalog.GetAsync(cancellationToken);
     }
 
+    public async Task<AgentModelCatalogResponse> Handle(GetAgentRunModelsQuery request, CancellationToken cancellationToken)
+    {
+        var actor = await actors.ResolveAsync(request.ActorId, cancellationToken);
+        AgentRequestGuard.EnsureCanRun(await projectAccess.GetAsync(actor, request.BoardId, cancellationToken));
+        var profile = await boards.GetAgentProfileAsync(request.BoardId, cancellationToken) ?? throw new ProjectNotFoundException();
+        var mode = profile.Mode.ToContract();
+        var available = await catalog.GetAsync(cancellationToken);
+        return available with { Models = available.Models.Where(m => m.Mode == mode).ToList() };
+    }
+
     public async Task<AgentSettingsResponse> Handle(UpdateAgentSettingsCommand request, CancellationToken cancellationToken)
     {
         var actor = await actors.ResolveAsync(request.ActorId, cancellationToken);
@@ -65,18 +79,8 @@ internal sealed class AgentSettingsHandler(
             AgentMode.Subscription => DomainMode.Subscription,
             _ => throw new ArgumentException("Неизвестный режим OpenCode.", nameof(request.Mode))
         };
-        var configured = mode == DomainMode.Local ? models.LocalModel! : models.SubscriptionModel!;
-        // Явный уровень фиксируется за конкретной моделью, даже если на сервере позже сменится дефолт.
-        var selected = request.Model ?? (request.Variant != null ? configured : null);
-        var profile = new AgentProfile(mode, selected, request.Variant);
-        profile.Validate();
-        if (selected is not null)
-        {
-            var available = await catalog.GetAsync(cancellationToken);
-            var model = available.Models.FirstOrDefault(m => m.Mode == request.Mode && m.Model == selected);
-            if (model is null || request.Variant != null && !model.Variants.Contains(request.Variant, StringComparer.Ordinal))
-                throw new InvalidOperationException("Модель или уровень рассуждения недоступны. Обновите список OpenCode.");
-        }
+        var profile = await AgentModelSelection.ResolveAsync(new AgentProfile(mode), request.Model, request.Variant,
+            models, catalog, cancellationToken);
 
         if (board.SetAgentProfile(profile))
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -85,12 +89,7 @@ internal sealed class AgentSettingsHandler(
     }
 
     private AgentSettingsResponse ToResponse(AgentProfile profile, ProjectAccessInfo access) => new(
-        profile.Mode switch
-        {
-            DomainMode.Local => AgentMode.Local,
-            DomainMode.Subscription => AgentMode.Subscription,
-            _ => throw new InvalidOperationException("Неизвестный режим OpenCode в настройках проекта.")
-        },
+        profile.Mode.ToContract(),
         models.LocalModel,
         models.SubscriptionModel,
         access.Has(ProjectPermission.RunAgent),
